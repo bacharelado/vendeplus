@@ -619,3 +619,11 @@ test('links antigos encaminham ao atendimento sem guardar ou enviar tokens',asyn
  }
  expect(resetCalls).toBe(0);
 });
+
+test('rodapé aponta para o Instagram público atual do criador',async({page})=>{
+  await catalog(page);
+  await page.goto('/');
+  const instagram=page.locator('footer .footer-social[aria-label="Instagram pessoal de Helio"]');
+  await expect(instagram).toHaveAttribute('href','https://www.instagram.com/ceohelio');
+  await expect(page.locator('footer a[href="https://www.instagram.com/euuheliooaq"]')).toHaveCount(0);
+});
