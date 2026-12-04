@@ -41,13 +41,13 @@ test('vitrine pública não contém avisos de demonstração nem anúncios inven
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect(page.locator('.app')).toHaveClass(/dark/);
   await expect(page.getByRole('button',{name:'Alternar tema'})).toHaveCount(0);
-  await expect(page.locator('body')).not.toContainText('Itacoatiara');
-  await expect(page.getByRole('heading',{name:'Anúncios do bairro'})).toBeVisible();
+  await expect(page.locator('body')).toContainText('Itacoatiara');
+  await expect(page.getByRole('heading',{name:'Explore os anúncios'})).toBeVisible();
   await expect(page.locator('.buyer-hero, .category-section, .filters')).toHaveCount(0);
   await expect(page.getByRole('searchbox',{name:'Buscar anúncios'})).toBeVisible();
   await expect(page.locator('.listing-card')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/demonstração|simulação|fictício|Vendedor de demonstração/i);
-  await expect(page.getByRole('heading',{name:'Ainda não há anúncios no bairro'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Ainda não há anúncios disponíveis'})).toBeVisible();
   await expect(page.locator('.demo-banner')).toHaveCount(0);
   await expect(page.locator('header a.seller-cta')).toHaveAttribute('href','#publicar');
   await expect(page.locator('main').getByRole('link',{name:'Publicar meu anúncio'})).toHaveAttribute('href','#publicar');
@@ -84,7 +84,7 @@ test('catálogo usa a API e a busca direta',async({page})=>{
 
 test('descoberta marketplace oferece categorias compactas e apenas anúncios reais',async({page})=>{
   await catalog(page,items);await page.goto('/');
-  await expect(page.getByRole('heading',{name:/Tudo perto de você/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Compre e venda/})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Explore por categoria'})).toBeVisible();
   await expect(page.locator('.market-chip')).toHaveCount(7);
   await expect(page.locator('.listing-card')).toHaveCount(2);
@@ -136,7 +136,7 @@ test('rascunho anterior persiste após recarregar e não vira oferta pública',a
  await page.reload();await expect(page.locator('.draft-card')).toContainText(oldDraft.title);
  await expect(page.getByRole('button',{name:'Salvar rascunho',exact:true})).toHaveCount(0);
  await page.goto('/#catalogo');await expect(page.locator('.listing-card')).toHaveCount(0);
- await expect(page.getByRole('heading',{name:'Ainda não há anúncios no bairro'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ainda não há anúncios disponíveis'})).toBeVisible();
 });
 
 test('rascunho anterior abre o formulário único com seus dados',async({page})=>{
@@ -283,8 +283,8 @@ test('detalhe mostra contato somente quando fornecido pela API e oferece cópia 
 });
 
 test('contato real fornecido gera somente um link sem envio automático',async({page})=>{
-  await catalog(page,[{...items[0],canContact:true}]);await page.goto('/#anuncio-101');
-  const link=page.getByRole('link',{name:/Conversar no WhatsApp/});await expect(link).toHaveAttribute('href','/api/contact?listing=101');
+  await catalog(page,[{...items[0],contactWhatsapp:'5592000000000'}]);await page.goto('/#anuncio-101');
+  const link=page.getByRole('link',{name:/Conversar no WhatsApp/});await expect(link).toHaveAttribute('href',/^https:\/\/wa.me\/5592000000000\?text=/);
   await expect(link).toHaveAttribute('rel','noopener noreferrer');
 });
 
@@ -321,7 +321,7 @@ test('tema escuro permanente e navegação mobile funciona',async({page},info)=>
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect(page.locator('.app')).toHaveClass(/dark/);
   await expect(page.getByRole('button',{name:'Alternar tema'})).toHaveCount(0);
-  await expect(page.locator('body')).not.toContainText('Itacoatiara');
+  await expect(page.locator('body')).toContainText('Itacoatiara');
   await page.screenshot({path:info.outputPath('tema-escuro.png'),fullPage:true});
   const mobile=page.getByRole('navigation',{name:'Atalhos para celular'});
   if(info.project.name.startsWith('mobile')){await expect(mobile).toBeVisible();await mobile.getByRole('link',{name:'Início e busca',exact:true}).click();await expect(page).toHaveURL(/#inicio$/)}else{await expect(mobile).toBeHidden()}
@@ -357,7 +357,7 @@ test('conta entra, publica anúncio e encerra sessão',async({page})=>{
 
 test('retorno ao catálogo atualiza ofertas retiradas no servidor',async({page})=>{
  await catalog(page);let available=true;await page.route('**/api/listings**',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({listings:available?items:[]})}));
- await page.goto('/#catalogo');await expect(page.locator('.listing-card')).toHaveCount(2);await page.goto('/#conta');await expect(page.getByRole('heading',{name:'Entre na sua conta.'})).toBeVisible();available=false;await page.goto('/#catalogo');await expect(page.locator('.listing-card')).toHaveCount(0);await expect(page.getByRole('heading',{name:'Ainda não há anúncios no bairro'})).toBeVisible();
+ await page.goto('/#catalogo');await expect(page.locator('.listing-card')).toHaveCount(2);await page.goto('/#conta');await expect(page.getByRole('heading',{name:'Entre na sua conta.'})).toBeVisible();available=false;await page.goto('/#catalogo');await expect(page.locator('.listing-card')).toHaveCount(0);await expect(page.getByRole('heading',{name:'Ainda não há anúncios disponíveis'})).toBeVisible();
 });
 
 test('escolher foto não chama IA nem altera os campos',async({page})=>{
@@ -431,10 +431,10 @@ test('metadados do VENDE+ descrevem o projeto sem inventar ofertas',async({page}
   await catalog(page);await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang','pt-BR');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href','https://vendeplus.pages.dev/');
-  await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content','VENDE+');
+  await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content','Marketplace VENDE+ ITA');
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content','pt_BR');
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content',/Poranga e Jacarezinho/);
-  await expect(page.locator('meta[name="description"]')).not.toHaveAttribute('content',/Itacoatiara/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content',/Itacoatiara/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content',/Itacoatiara/);
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#090a0d');
 });
 
@@ -470,7 +470,7 @@ test('area de vendedor nao carrega catalogo publico desnecessariamente',async({p
  await expect(page.getByRole('heading',{name:'Entre na sua conta.'})).toBeVisible();
  expect(requests).toBe(0);
  await page.goto('/#catalogo');
- await expect(page.getByRole('heading',{name:'Ainda não há anúncios no bairro'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Ainda não há anúncios disponíveis'})).toBeVisible();
  expect(requests).toBeGreaterThan(0);
 });
 
@@ -487,6 +487,28 @@ test('bairro e preço combinam com a busca, e limpar texto preserva o bairro',as
  await page.getByRole('button',{name:'Limpar busca',exact:true}).click();
  await expect(page.getByRole('combobox',{name:'Bairro',exact:true})).toHaveValue('Poranga I');
  await expect(page.locator('.listing-card')).toHaveCount(2);
+});
+
+test('apresentação APOCALYPTIC cabe em telas estreitas e mantém reprodução',async({page})=>{
+ await catalog(page);
+ for(const width of [320,393,768,900,1024,1280]){
+  await page.setViewportSize({width,height:768});
+  await page.goto('/');
+  const section=page.locator('#apocalyptic-vsl');
+  await expect(section).toBeAttached();
+  const measurements=await section.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   const player=el.querySelector('.vsl-player').getBoundingClientRect();
+   return {left:box.left,right:box.right,playerLeft:player.left,playerRight:player.right,viewport:document.documentElement.clientWidth};
+  });
+  expect(measurements.left).toBeGreaterThanOrEqual(-2);
+  expect(measurements.right).toBeLessThanOrEqual(measurements.viewport+2);
+  expect(measurements.playerLeft).toBeGreaterThanOrEqual(measurements.left-2);
+  expect(measurements.playerRight).toBeLessThanOrEqual(measurements.right+2);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+ }
+ await page.getByRole('button',{name:'Reproduzir apresentação da APOCALYPTIC'}).click();
+ await expect(page.locator('.vsl-player iframe')).toHaveAttribute('src',/preview$/);
 });
 
 test('player externo só carrega quando solicitado',async({page})=>{
@@ -544,20 +566,6 @@ test('foto pode ser reenviada após falha sem criar outro anúncio',async({page}
  expect(writes).toBe(1);expect(uploads).toBe(2);
 });
 
-test('resposta perdida após a gravação confirma a foto pelo recibo do anúncio',async({page})=>{
- await catalog(page);await seller(page);let receipt='',uploads=0;
- await page.route('**/api/media-upload?listingId=123',async route=>{
-  receipt=route.request().headers()['x-photo-request'];uploads++;await route.abort('connectionreset');
- });
- await page.route('**/api/account/listings/123/photo',route=>route.fulfill({json:{photoVersion:receipt}}));
- await fillListing(page);
- await page.getByLabel('Foto do produto (opcional)').setInputFiles('tests/fixtures/product-upload.jpg');
- await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Foto confirmada no anúncio.'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Tentar enviar a foto novamente'})).toHaveCount(0);
- expect(receipt).toMatch(/^[a-f0-9-]{36}$/);expect(uploads).toBe(1);
-});
-
 test('perfil com falha permite tentar novamente e trocar de vendedor limpa dados anteriores',async({page})=>{
  await catalog(page);
  const first='00000000-0000-4000-8000-000000000001',second='00000000-0000-4000-8000-000000000002';let failing=true;
@@ -611,3 +619,13 @@ test('links antigos encaminham ao atendimento sem guardar ou enviar tokens',asyn
  }
  expect(resetCalls).toBe(0);
 });
+
+test('rodapé aponta para o Instagram público atual do criador',async({page})=>{
+  await catalog(page);
+  await page.goto('/');
+  const instagram=page.locator('footer .footer-social[aria-label="Instagram pessoal de Helio"]');
+  await expect(instagram).toHaveAttribute('href','https://www.instagram.com/ceohelio');
+  await expect(page.locator('footer a[href="https://www.instagram.com/euuheliooaq"]')).toHaveCount(0);
+});
+
+test('resposta perdida após a gravação confirma a foto pelo recibo do anúncio',async({page}
