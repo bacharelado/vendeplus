@@ -628,4 +628,16 @@ test('rodapé aponta para o Instagram público atual do criador',async({page})=>
   await expect(page.locator('footer a[href="https://www.instagram.com/euuheliooaq"]')).toHaveCount(0);
 });
 
-test('resposta perdida após a gravação confirma a foto pelo recibo do anúncio',async({page}
+test('resposta perdida após a gravação confirma a foto pelo recibo do anúncio',async({page})=>{
+ await catalog(page);await seller(page);let receipt='',uploads=0;
+ await page.route('**/api/media-upload?listingId=123',async route=>{
+  receipt=route.request().headers()['x-photo-request'];uploads++;await route.abort('connectionreset');
+ });
+ await page.route('**/api/account/listings/123/photo',route=>route.fulfill({json:{photoVersion:receipt}}));
+ await fillListing(page);
+ await page.getByLabel('Foto do produto (opcional)').setInputFiles('tests/fixtures/product-upload.jpg');
+ await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Foto confirmada no anúncio.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Tentar enviar a foto novamente'})).toHaveCount(0);
+ expect(receipt).toMatch(/^[a-f0-9-]{36}$/);expect(uploads).toBe(1);
+});
