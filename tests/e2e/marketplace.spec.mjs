@@ -282,10 +282,11 @@ test('detalhe mostra contato somente quando fornecido pela API e oferece cópia 
   await expect(page.getByRole('textbox',{name:'Link do anúncio'})).toHaveValue(/#anuncio-101$/);
 });
 
-test('contato real fornecido gera somente um link sem envio automático',async({page})=>{
-  await catalog(page,[{...items[0],contactWhatsapp:'5592000000000'}]);await page.goto('/#anuncio-101');
-  const link=page.getByRole('link',{name:/Conversar no WhatsApp/});await expect(link).toHaveAttribute('href',/^https:\/\/wa.me\/5592000000000\?text=/);
+test('contato confirmado oferece somente o endpoint seguro, sem expor telefone nem enviar mensagem',async({page})=>{
+  await catalog(page,[{...items[0],canContact:true}]);await page.goto('/#anuncio-101');
+  const link=page.getByRole('link',{name:/Conversar no WhatsApp/});await expect(link).toHaveAttribute('href','/api/contact?listing=101');
   await expect(link).toHaveAttribute('rel','noopener noreferrer');
+  await expect(link).not.toHaveAttribute('href',/wa\.me/);
 });
 
 test('serviço apresenta atendimento em vez de entrega de produto',async({page})=>{
