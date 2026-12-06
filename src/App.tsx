@@ -90,7 +90,7 @@ export function App(){
     setDialog({title:copied?'Link copiado':'Compartilhar anúncio',content:<><p>{copied?'Envie o endereço para quem pode se interessar.':'Selecione o endereço abaixo para copiar e enviar.'}</p><label className="share-label">Link do anúncio<input readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label></>});
   };
   useEffect(()=>{const reload=()=>{if(document.visibilityState==='visible'&&['inicio','anuncio'].includes(route.name))setRefresh(value=>value+1)};document.addEventListener('visibilitychange',reload);return ()=>document.removeEventListener('visibilitychange',reload)},[route.name]);
-  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>O VENDE+ cresce com anúncios reais. Que tal começar pelo seu?</p><a className="button primary" href={ROUTES.publish}>Publicar meu anúncio</a></Empty>;
+  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>A vitrine está começando a ganhar vida. Publique o primeiro anúncio e ajude outras pessoas da cidade a encontrar o que precisam.</p><a className="button primary" href={ROUTES.publish}>Quero ser um dos primeiros</a></Empty>;
   return <div className="app dark">
     <a href="#conteudo" className="skip-link" onClick={e=>{e.preventDefault();mainRef.current?.focus()}}>Pular para o conteúdo</a>
     <div className="location-strip"><div className="container"><span><Icon name="pin"/>VENDE+ ITA · Itacoatiara, Amazonas</span></div></div>
@@ -101,8 +101,8 @@ export function App(){
         <section className="discover-hero" aria-label="Encontre no VENDE+">
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
-            <h1>Compre e venda<span> na sua cidade.</span></h1>
-            <p>Explore anúncios de vendedores de Itacoatiara, começando por Poranga I, Poranga II e Jacarezinho. Fale diretamente com quem anuncia.</p>
+            <h1>Sua próxima compra começa<span> perto de você.</span></h1>
+            <p>Encontre produtos e serviços anunciados em Poranga I, Poranga II e Jacarezinho, em Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
             <label className="simple-market-search discover-search">
               <Icon name="search"/>
               <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"/>
@@ -110,15 +110,15 @@ export function App(){
             </label>
           </div>
           <aside className="discover-hero-panel" aria-label="Por que usar o VENDE+">
-            <span className="discover-panel-kicker">SUA CIDADE, NOVAS OPORTUNIDADES</span>
+            <span className="discover-panel-kicker">COLOQUE SEU NEGÓCIO NA VITRINE LOCAL</span>
             <div className="discover-panel-mark">VENDE<span>+</span></div>
-            <div className="discover-panel-list"><span><Icon name="check"/> Explore sem cadastro</span><span><Icon name="message-circle"/> Contato pelo WhatsApp</span><span><Icon name="pin"/> Encontre ofertas locais</span></div>
-            <a href={ROUTES.publish} className="discover-panel-link">Quero anunciar <Icon name="arrow"/></a>
+            <div className="discover-panel-list"><span><Icon name="check"/> Anuncie produtos e serviços</span><span><Icon name="message-circle"/> Receba contatos pelo WhatsApp</span><span><Icon name="pin"/> Alcance pessoas dos bairros atendidos</span></div>
+            <a href={ROUTES.publish} className="discover-panel-link">Comece a vender <Icon name="arrow"/></a>
           </aside>
         </section>
 
         <section className="market-categories" aria-labelledby="market-categories-title">
-          <div className="market-categories-heading"><h2 id="market-categories-title">Explore por categoria</h2><span>Escolha o que combina com você</span></div>
+          <div className="market-categories-heading"><h2 id="market-categories-title">Explore por categoria</h2><span>Encontre o que procura mais rápido</span></div>
           <div className="market-chip-row" role="group" aria-label="Categorias dos anúncios">
             <button type="button" className="market-chip" aria-pressed={category==='Todas'} onClick={()=>{setCategory('Todas');document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})}}><span className="market-chip-symbol">✦</span> Todos</button>
             {categories.map(item=><button type="button" key={item.name} className="market-chip" aria-pressed={category===item.name} onClick={()=>{setCategory(current=>current===item.name?'Todas':item.name);document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})}}><span className="market-chip-symbol" aria-hidden="true">{item.emoji}</span>{item.name}</button>)}
@@ -127,14 +127,14 @@ export function App(){
 
         <section id="ofertas" className="buyer-offers market-offers" aria-label="Anúncios locais">
           <div className="market-offers-heading">
-            <div><span className="market-section-kicker">DESCUBRA EM ITACOATIARA</span><h2>Explore os anúncios</h2><p>Veja o que as pessoas estão anunciando.</p></div>
+            <div><span className="market-section-kicker">OPORTUNIDADES PERTO DE VOCÊ</span><h2>O que estão anunciando por aqui</h2><p>Produtos e serviços publicados por vendedores locais.</p></div>
             <div className="market-offers-tools">
               {catalog.kind==='ready'&&<span className="simple-market-count" role="status" aria-live="polite">{filtered.length} {filtered.length===1?'anúncio':'anúncios'}</span>}
               {(browsing||sortOrder!=='recentes')&&<button type="button" className="market-reset" onClick={reset}>Ver tudo <Icon name="close"/></button>}
             </div>
           </div>
           <div className="catalog-controls">
-            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas disponíveis em Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
+            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas dos bairros atendidos em Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
             <div className="catalog-selects">
               <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option><option>Poranga I</option><option>Poranga II</option><option>Jacarezinho</option></select></label>
               <label><span>Ordenar por</span><select value={sortOrder} onChange={e=>setSortOrder(e.target.value as 'recentes'|'menor'|'maior')}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></label>
@@ -157,16 +157,16 @@ export function App(){
         <VideoFeature/>
 
         <section id="como-comprar" className="market-guide" aria-labelledby="market-guide-title">
-          <div className="market-guide-heading"><span className="market-section-kicker">SIMPLES ASSIM</span><h2 id="market-guide-title">Encontre, converse e combine.</h2><p>O VENDE+ aproxima compradores e vendedores da cidade. A negociação é feita diretamente entre comprador e vendedor.</p></div>
+          <div className="market-guide-heading"><span className="market-section-kicker">SIMPLES ASSIM</span><h2 id="market-guide-title">Comprar perto de você ficou mais simples.</h2><p>Descubra ofertas locais, fale com quem anunciou e combine os detalhes diretamente. Sem checkout: a negociação acontece entre vocês.</p></div>
           <div className="market-guide-steps">
-            <div><span className="market-guide-icon"><Icon name="search"/></span><strong>1. Explore anúncios</strong><p>Encontre produtos e serviços que estão sendo oferecidos.</p></div>
-            <div><span className="market-guide-icon"><Icon name="message-circle"/></span><strong>2. Chame no WhatsApp</strong><p>Converse diretamente com a pessoa que anunciou.</p></div>
-            <div><span className="market-guide-icon"><Icon name="shield"/></span><strong>3. Combine com cuidado</strong><p>Confira o produto e combine entrega e pagamento entre vocês.</p></div>
+            <div><span className="market-guide-icon"><Icon name="search"/></span><strong>1. Descubra ofertas</strong><p>Pesquise produtos e serviços anunciados na sua região.</p></div>
+            <div><span className="market-guide-icon"><Icon name="message-circle"/></span><strong>2. Converse direto</strong><p>Tire dúvidas com o vendedor pelo WhatsApp.</p></div>
+            <div><span className="market-guide-icon"><Icon name="shield"/></span><strong>3. Combine com atenção</strong><p>Confira as condições e acerte pagamento e entrega diretamente.</p></div>
           </div>
         </section>
         <section className="market-seller-callout" aria-label="Comece a vender">
-          <div><span className="market-section-kicker">VOCÊ TAMBÉM PODE ANUNCIAR</span><h2>Tem algo para vender?</h2><p>Seu espaço no VENDE+ está pronto para receber seu anúncio.</p></div>
-          <a className="button primary" href={ROUTES.publish}><Icon name="plus"/> Anunciar agora</a>
+          <div><span className="market-section-kicker">VOCÊ TAMBÉM PODE ANUNCIAR</span><h2>Seu produto merece ser visto.</h2><p>Publique no VENDE+ e facilite o contato com pessoas que procuram ofertas na cidade.</p></div>
+          <a className="button primary" href={ROUTES.publish}><Icon name="plus"/> Publicar meu anúncio</a>
         </section>
         <p className="buyer-safety"><Icon name="shield"/>Confira o produto e combine a entrega antes de pagar. O VENDE+ não intermedeia pagamentos.</p>
       </div>}
