@@ -1,7 +1,7 @@
 name: VENDE+ — Conectar banco da prévia
 on:
   push:
-    branches: [feat/vendeplus-2.0]
+    branches: [feat/vendeplus-2.0, feat/seller-2.0-rebuild]
     paths:
       - .github/workflows/database-preview.yml
       - scripts/connect-preview-database.mjs
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   conectar:
-    if: github.ref == 'refs/heads/feat/vendeplus-2.0'
+    if: github.ref == 'refs/heads/feat/vendeplus-2.0' || github.ref == 'refs/heads/feat/seller-2.0-rebuild'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
