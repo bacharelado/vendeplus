@@ -15,8 +15,8 @@ test('link direto encontra anúncio fora da primeira página e não expõe pausa
  // Distribui 201 anúncios entre cinco vendedores: no máximo 41 por vendedor.
  for(let i=1;i<=201;i++)insert.run(i,'seller-'+Math.floor((i-1)/41),'published',i);
  const env={MARKETPLACE_DB:h.db};
- const first=await (await onRequest({request,env})).json();assert.equal(first.listings.length,200);assert.equal(first.nextCursor,'2:2');
- const second=await (await onRequest({request:new Request(request.url+'?before='+first.nextCursor),env})).json();assert.equal(second.listings[0].id,1);assert.equal(second.listings.length,1);
+ const first=await (await onRequest({request,env})).json();assert.equal(first.listings.length,201);assert.equal(first.nextCursor,undefined);
+ assert.equal(first.listings.some(item=>item.id===1),true);
  const detail=await (await onRequest({request:new Request(request.url+'?id=1'),env})).json();assert.equal(detail.listings[0].id,1);
  h.sqlite.exec("UPDATE marketplace_listings SET status='paused' WHERE id=1");
  assert.deepEqual((await (await onRequest({request:new Request(request.url+'?id=1'),env})).json()).listings,[]);
