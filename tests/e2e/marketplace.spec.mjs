@@ -42,7 +42,7 @@ test('vitrine pública não contém avisos de demonstração nem anúncios inven
   await expect(page.locator('.app')).toHaveClass(/dark/);
   await expect(page.getByRole('button',{name:'Alternar tema'})).toHaveCount(0);
   await expect(page.locator('body')).toContainText('Itacoatiara');
-  await expect(page.getByRole('heading',{name:'Explore os anúncios'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'O que estão anunciando por aqui'})).toBeVisible();
   await expect(page.locator('.buyer-hero, .category-section, .filters')).toHaveCount(0);
   await expect(page.getByRole('searchbox',{name:'Buscar anúncios'})).toBeVisible();
   await expect(page.locator('.listing-card')).toHaveCount(0);
@@ -84,7 +84,7 @@ test('catálogo usa a API e a busca direta',async({page})=>{
 
 test('descoberta marketplace oferece categorias compactas e apenas anúncios reais',async({page})=>{
   await catalog(page,items);await page.goto('/');
-  await expect(page.getByRole('heading',{name:/Compre e venda/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Sua próxima compra começa/})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Explore por categoria'})).toBeVisible();
   await expect(page.locator('.market-chip')).toHaveCount(7);
   await expect(page.locator('.listing-card')).toHaveCount(2);
