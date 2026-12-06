@@ -81,7 +81,7 @@ Os testes devem evitar alterações em contas/anúncios reais. Testes de integra
 
 - A primeira etapa permite associar **um link HTTPS do YouTube ou Shorts** a cada anúncio, sem hospedar vídeos no VENDE+ e sem contratar plano pago.
 - Um vídeo novo torna a oferta **pendente de moderação**, para conferência pela administração. O comprador só carrega o player quando toca em **Assistir**.
-- A gravação depende da coluna `video_id`. **Antes de publicar esta mudança na branch main**, executar a migração `migrations/0005_seller_video.sql` no D1 de prévia e depois no D1 de produção, respeitando o processo de backup/alteração do banco. Uma prévia sem a migração pode falhar ao ler anúncios. Não executar automaticamente em bases reais.
+- A gravação depende da coluna `video_id`. **Antes de publicar esta mudança na branch main**, executar a migração `migrations/0007_seller_video.sql` no D1 isolado de Preview. A migração automatizada está desativada para push e, quando acionada manualmente, valida exclusivamente o D1 de Preview. A migração de Production exige procedimento separado, backup verificado e aprovação explícita; este script não acessa nem altera o banco de Production.
 - O envio direto de arquivo de vídeo, métricas de visualização e cliques em WhatsApp ainda não estão incluídos nesta etapa.
 
 ## Pendências abertas
