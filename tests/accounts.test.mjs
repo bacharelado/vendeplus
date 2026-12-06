@@ -5,8 +5,8 @@ import {handleAccount,passwordHash,passwordMatches} from '../functions/_shared/a
 import {catalogQuery} from '../functions/_shared/catalog-query.ts';
 function harness(){
  const {sqlite,db}=database();
- const request=async(path,method='GET',data,cookie='',extra={})=>{const response=await handleAccount({request:new Request('https://preview.vendeplus.pages.dev/api/account/'+path,{method,headers:{Origin:'https://preview.vendeplus.pages.dev','Content-Type':'application/json',Cookie:cookie,...extra},body:data===undefined?undefined:JSON.stringify(data)}),env:{MARKETPLACE_DB:db}});return {status:response.status,body:await response.json(),cookie:response.headers.get('Set-Cookie'),headers:response.headers}};
- return {sqlite,request};
+ const request=async(path,method='GET',data,cookie='',extra={},databaseOverride=db)=>{const response=await handleAccount({request:new Request('https://preview.vendeplus.pages.dev/api/account/'+path,{method,headers:{Origin:'https://preview.vendeplus.pages.dev','Content-Type':'application/json',Cookie:cookie,...extra},body:data===undefined?undefined:JSON.stringify(data)}),env:{MARKETPLACE_DB:databaseOverride}});return {status:response.status,body:await response.json(),cookie:response.headers.get('Set-Cookie'),headers:response.headers}};
+ return {sqlite,db,request};
 }
 const registration=(email='owner@example.invalid')=>({name:'Conta de teste',email,password:'Senha longa para teste 2026!',whatsapp:'5592000000000',neighborhood:'Poranga II',acceptContact:true,role:'admin',status:'approved'});
 const offer=(requestId=crypto.randomUUID())=>({requestId,title:'Item privado de teste',description:'Item para testar a revisão e as permissões.',priceCents:5000,category:'Casa',condition:'Usado',fulfillment:'Retirada combinada',neighborhood:'Poranga II',status:'published',seller_id:'other'});
@@ -172,4 +172,85 @@ test('pausa é preservada na edição e reativação sinalizada aguarda revisão
  assert.equal((await h.request('moderation/'+id+'/seller','POST',{confirmContact:true,whatsapp:registration().whatsapp,code:(await h.request('profile','GET',undefined,owner.cookie)).body.profile.contactCode},admin.cookie)).status,200);
  assert.equal((await h.request('moderation/'+id,'POST',{status:'published'},admin.cookie)).status,200);
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+});
+
+test('limite de 50 anúncios mantém o caminho normal e bloqueia o 51º na validação inicial',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published')");
+ for(let i=0;i<49;i++)insert.run(owner.body.account.id);
+ const fiftieth=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(fiftieth.status,201);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS n FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(owner.body.account.id).n,50);
+ assert.equal((await h.request('listings','POST',offer(),owner.cookie)).status,409);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS n FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(owner.body.account.id).n,50);
+});
+
+test('VP-002: demonstra que o fluxo antigo check-then-insert ultrapassava 50',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ const sellerId=owner.body.account.id;
+ const listing=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?,?)");
+ const detail=h.sqlite.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,?,?,?)');
+ const event=h.sqlite.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)');
+ const seed=async id=>h.db.batch([
+  h.db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?,?)").bind(id,sellerId,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published'),
+  h.db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,?,?,?)').bind(id,'Poranga II',crypto.randomUUID(),sellerId),
+  h.db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,sellerId,'auto_published')
+ ]);
+ for(let i=1;i<=49;i++){listing.run(i,sellerId,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published');detail.run(i,'Poranga II',crypto.randomUUID(),sellerId);event.run(i,sellerId,'seeded')}
+ // O código antigo lê 49 e passa pela validação inicial.
+ const staleCount=h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(sellerId).total;
+ assert.equal(staleCount,49);
+ // Uma segunda requisição conclui o 50º anúncio antes do lote da primeira.
+ await seed(50);
+ // O lote antigo era incondicional: cria anúncio, details e event mesmo depois do limite ser atingido.
+ await seed(51);
+ const legacyResponseStatus=201;
+ const finalCount=h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(sellerId).total;
+ let invariantFailure;
+ try{assert.ok(finalCount<=50,"limite de 50 violado pelo fluxo antigo: "+finalCount)}catch(error){invariantFailure=error}
+ assert.ok(invariantFailure,'a reprodução do fluxo antigo deveria violar o limite');
+ assert.match(invariantFailure.message,/limite de 50 violado.*51/);
+ assert.equal(legacyResponseStatus,201);
+ assert.equal(finalCount,51);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details").get().total,51);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events").get().total,51);
+});
+
+test('VP-001/VP-002: corrida após leitura desatualizada retorna 409 e não cria registros órfãos',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ const sellerId=owner.body.account.id;
+ const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published')");
+ const detail=h.sqlite.prepare("INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,'Poranga II',?,?)");
+ const event=h.sqlite.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,'seeded')");
+ for(let i=1;i<=49;i++){insert.run(i,sellerId);detail.run(i,crypto.randomUUID(),sellerId);event.run(i,sellerId)}
+ let injected=false;
+ const raceDb={
+  prepare(sql){
+   const statement=h.db.prepare(sql);
+   const wrapped={
+    bind(...values){statement.bind(...values);return wrapped},
+    async first(){
+     const result=await statement.first();
+     if(!injected&&sql.includes('SELECT count(*) AS total FROM marketplace_listings')){
+      injected=true;
+      insert.run(50,sellerId);detail.run(50,crypto.randomUUID(),sellerId);event.run(50,sellerId);
+     }
+     return result;
+    },
+    all:()=>statement.all(),
+    run:()=>statement.run()
+   };
+   return wrapped;
+  },
+  batch:statements=>h.db.batch(statements)
+ };
+ const result=await h.request('listings','POST',offer(),owner.cookie,{},raceDb);
+ assert.equal(injected,true,'a simulação deve inserir o 50º anúncio depois da leitura inicial');
+ assert.equal(result.status,409);
+ assert.equal(result.body.error,'Você atingiu o limite de 50 anúncios ativos.');
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(sellerId).total,50);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details").get().total,50);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events").get().total,50);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details d LEFT JOIN marketplace_listings l ON l.id=d.listing_id WHERE l.id IS NULL").get().total,0);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events e LEFT JOIN marketplace_listings l ON l.id=e.listing_id WHERE l.id IS NULL").get().total,0);
 });

@@ -38,7 +38,7 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
     FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id
     LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id
     WHERE l.seller_id=? AND l.status='published' AND s.status!='suspended'
-    ORDER BY l.created_at DESC LIMIT 100`).bind(seller.id).all();
+    ORDER BY l.created_at DESC, l.id DESC`).bind(seller.id).all();
   return json({seller:{...seller,canContact:!!seller.canContact,activeListings:listings.results.length},listings:listings.results.map(row=>({...row,canContact:!!row.canContact}))});
  }catch(error){return error instanceof RequestFailure?json({error:error.message},error.status):json({error:'Perfil indisponível'},503)}
 }
