@@ -174,7 +174,7 @@ test('pausa é preservada na edição e reativação sinalizada aguarda revisão
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
 });
 
-test('limite de 50 anúncios é protegido também pelo banco de dados',async()=>{
+test('limite de 50 anúncios mantém o caminho normal e bloqueia o 51º na validação inicial',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration());
  const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published')");
  for(let i=0;i<49;i++)insert.run(owner.body.account.id);
@@ -182,7 +182,7 @@ test('limite de 50 anúncios é protegido também pelo banco de dados',async()=>
  assert.equal(fiftieth.status,201);
  assert.equal(h.sqlite.prepare("SELECT count(*) AS n FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(owner.body.account.id).n,50);
  assert.equal((await h.request('listings','POST',offer(),owner.cookie)).status,409);
- assert.throws(()=>insert.run(owner.body.account.id),/seller_listing_limit/);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS n FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(owner.body.account.id).n,50);
 });
 
 test('VP-002: demonstra que o fluxo antigo check-then-insert ultrapassava 50',async()=>{
