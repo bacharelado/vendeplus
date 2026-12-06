@@ -10,9 +10,10 @@ test('API vazia responde lista vazia e HEAD não inclui corpo',async()=>{const e
 
 test('link direto encontra anúncio fora da primeira página e não expõe pausados',async()=>{
  const {database}=await import('./helpers/database.mjs');const h=database();
- h.sqlite.exec("INSERT INTO marketplace_sellers(id,display_name,whatsapp,status) VALUES ('seller','Teste','5592999999999','approved')");
- const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status,created_at) VALUES (?,'seller','Mesa de teste','Descrição teste',1000,'Casa','Novo','Retirada',?,?)");
- for(let i=1;i<=201;i++)insert.run(i,'published',i);
+ for(let i=0;i<5;i++)h.sqlite.prepare("INSERT INTO marketplace_sellers(id,display_name,whatsapp,status) VALUES (?,?,'5592999999999','approved')").run('seller-'+i,'Vendedor '+i);
+ const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status,created_at) VALUES (?,?,'Mesa de teste','Descrição teste',1000,'Casa','Novo','Retirada',?,?)");
+ // Distribui 201 anúncios entre cinco vendedores: no máximo 41 por vendedor.
+ for(let i=1;i<=201;i++)insert.run(i,'seller-'+Math.floor((i-1)/41),'published',i);
  const env={MARKETPLACE_DB:h.db};
  const first=await (await onRequest({request,env})).json();assert.equal(first.listings.length,200);assert.equal(first.nextCursor,'2:2');
  const second=await (await onRequest({request:new Request(request.url+'?before='+first.nextCursor),env})).json();assert.equal(second.listings[0].id,1);assert.equal(second.listings.length,1);
