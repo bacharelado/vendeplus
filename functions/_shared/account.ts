@@ -97,7 +97,12 @@ export async function handleAccount(context:Context){
    const count=await db.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").bind(account.id).first();if(Number(count?.total)>=50)throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);
    const id=Number.parseInt(randomBytes(6).toString('hex'),16);
    const status=moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published';
-   try{await db.batch([db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?,?)").bind(id,account.id,...values,status),db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,?,?,?)').bind(id,data.neighborhood,requestId,account.id),db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,account.id,status==='published'?'auto_published':'flagged_for_review')]);}catch(error){const detail=error instanceof Error?error.message:String(error);if(detail.includes('seller_listing_limit'))throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);throw error;}
+   const results=await db.batch([
+    db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values,status,account.id),
+    db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,data.neighborhood,requestId,account.id,id,account.id),
+    db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)").bind(id,account.id,status==='published'?'auto_published':'flagged_for_review',id,account.id)
+   ]);
+   if(Number((results[0] as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);
    return reply({id,status},201);
   }
   if(path==='/profile'&&request.method==='GET'){
