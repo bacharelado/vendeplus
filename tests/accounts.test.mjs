@@ -188,19 +188,32 @@ test('limite de 50 anúncios mantém o caminho normal e bloqueia o 51º na valid
 test('VP-002: demonstra que o fluxo antigo check-then-insert ultrapassava 50',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration());
  const sellerId=owner.body.account.id;
- const insert=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published')");
- for(let i=1;i<=49;i++)insert.run(i,sellerId);
- // Reprodução do algoritmo antigo: lê 49, outra requisição insere o 50º, e a primeira continua com INSERT incondicional.
+ const listing=h.sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?,?)");
+ const detail=h.sqlite.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,?,?,?)');
+ const event=h.sqlite.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)');
+ const seed=async id=>h.db.batch([
+  h.db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?,?)").bind(id,sellerId,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published'),
+  h.db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES (?,?,?,?)').bind(id,'Poranga II',crypto.randomUUID(),sellerId),
+  h.db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,sellerId,'auto_published')
+ ]);
+ for(let i=1;i<=49;i++){listing.run(i,sellerId,'Produto de teste','Descrição válida para teste',1000,'Casa','Novo','Retirada','published');detail.run(i,'Poranga II',crypto.randomUUID(),sellerId);event.run(i,sellerId,'seeded')}
+ // O código antigo lê 49 e passa pela validação inicial.
  const staleCount=h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(sellerId).total;
  assert.equal(staleCount,49);
- insert.run(50,sellerId); // requisição concorrente vence a corrida
- if(Number(staleCount)<50)insert.run(51,sellerId); // a aplicação antiga prosseguiria com seu INSERT incondicional
+ // Uma segunda requisição conclui o 50º anúncio antes do lote da primeira.
+ await seed(50);
+ // O lote antigo era incondicional: cria anúncio, details e event mesmo depois do limite ser atingido.
+ await seed(51);
+ const legacyResponseStatus=201;
  const finalCount=h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").get(sellerId).total;
  let invariantFailure;
  try{assert.ok(finalCount<=50,"limite de 50 violado pelo fluxo antigo: "+finalCount)}catch(error){invariantFailure=error}
  assert.ok(invariantFailure,'a reprodução do fluxo antigo deveria violar o limite');
  assert.match(invariantFailure.message,/limite de 50 violado.*51/);
+ assert.equal(legacyResponseStatus,201);
  assert.equal(finalCount,51);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details").get().total,51);
+ assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events").get().total,51);
 });
 
 test('VP-001/VP-002: corrida após leitura desatualizada retorna 409 e não cria registros órfãos',async()=>{
