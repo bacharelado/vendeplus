@@ -1,6 +1,7 @@
 import {uploadPhoto,type PhotoAttempt} from '../lib/seller-photo';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PhotoPicker} from './PhotoAssistant';
+import {videoIdFromUrl,videoWatchUrl} from '../lib/video.mjs';
 import {Button,Field} from './UI';
 import {DraftList} from './DraftList';
 import {categories,type Draft} from '../data/marketplace';
@@ -12,7 +13,7 @@ import {ROUTES,listingHref,sellerHref,publishDraftHref,publishEditHref} from '..
 import {SUPPORT_WHATSAPP_URL,SUPPORT_WHATSAPP_NUMBER} from '../lib/support.mjs';
 
 type Account={id:string;name:string;email:string;neighborhood:string;role:'seller'|'admin';status:string;whatsapp?:string};
-type Offer={id:number;title:string;description:string;priceCents:number|null;status:string;fulfillment:string;category:string;condition:string;neighborhood?:string;seller?:string;whatsapp?:string;sellerStatus?:string;image?:string;photoVersion?:string;contactVerified?:number};
+type Offer={id:number;title:string;description:string;priceCents:number|null;status:string;fulfillment:string;category:string;condition:string;neighborhood?:string;seller?:string;whatsapp?:string;sellerStatus?:string;image?:string;photoVersion?:string;contactVerified?:number;videoId?:string|null};
 type Report={id:number;kind:'seller'|'listing';listingId:number|null;reason:string;details:string;title:string;listingStatus:string;createdAt:number;sellerId?:string;decision?:string;resolvedAt?:number;resolvedBy?:string};
 type Stats={sellers:number;published:number;reports:number;listings:number};
 type AdminSeller={id:string;name:string;email:string;neighborhood:string;role:string;status:string;whatsapp:string;contactVerified:number};
@@ -82,6 +83,8 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
   const photo=selectedPhoto;
   if(photo&&photoAvailable===undefined){setError('Aguarde um instante enquanto verificamos o envio da foto.');return}
+  const videoUrl=String(data.videoUrl||'').trim();
+  if(videoUrl&&!videoIdFromUrl(videoUrl)){setError('Insira um link válido do YouTube (vídeo ou Shorts).');return}
   const price=parseBRL(data.price,category==='Serviços');if(!price.ok){setError(price.error);return}
   void execute(async()=>{
    const payload={...data,fulfillment:String(data.fulfillment||'').trim()||(category==='Serviços'?'Atendimento a combinar pelo WhatsApp.':'Retirada ou entrega a combinar pelo WhatsApp.'),priceCents:price.cents,...(editing?{action:'edit'}:{requestId})};
@@ -163,7 +166,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     <button className="button outline" disabled={busy} onClick={()=>history?setHistory(null):void execute(async()=>setHistory((await api('admin/reports?status=closed')).reports))}>{history?'Fechar histórico':'Ver decisões anteriores'}</button>
     {history&&<div className="draft-stack">{history.length?history.map(r=><article className="panel" key={r.kind+'-'+r.id}><strong>{r.title}</strong><p>{r.decision==='suspended'?'Vendedor suspenso':r.decision==='removed'?'Anúncio removido':'Denúncia arquivada'} · {r.resolvedAt?new Date(r.resolvedAt*1000).toLocaleString('pt-BR'):'Data indisponível'}</p><small>Responsável: {sellers.find(person=>person.id===r.resolvedBy)?.name||r.resolvedBy}</small></article>):<p>Nenhuma decisão registrada.</p>}</div>}
     <h2>Ofertas sinalizadas para revisão</h2>
-    {offers.length?<div className="draft-stack">{offers.map(offer=><article className="panel account-offer" key={offer.id}><span className="draft-status">Em verificação</span><h3>{offer.title}</h3><p>{offer.description}</p><p>Vendedor: {offer.seller} · {offer.whatsapp} · {offer.contactVerified?'Contato verificado':'Contato não verificado'}</p><div className="account-toolbar"><button className="button primary" disabled={busy||!offer.contactVerified||offer.sellerStatus==='suspended'} onClick={()=>moderate(offer,'published')}>Publicar</button><button className="button outline" disabled={busy} onClick={()=>moderate(offer,'rejected')}>Rejeitar</button></div></article>)}</div>:<p className="account-notice">Nenhuma oferta sinalizada.</p>}
+    {offers.length?<div className="draft-stack">{offers.map(offer=><article className="panel account-offer" key={offer.id}><span className="draft-status">Em verificação</span><h3>{offer.title}</h3><p>{offer.description}</p><p>Vendedor: {offer.seller} · {offer.whatsapp} · {offer.contactVerified?'Contato verificado':'Contato não verificado'}</p>{offer.videoId&&videoWatchUrl(offer.videoId)&&<p><a className="text-link" target="_blank" rel="noopener noreferrer" href={videoWatchUrl(offer.videoId)!}>Assistir ao vídeo antes de decidir</a></p>}<div className="account-toolbar"><button className="button primary" disabled={busy||!offer.contactVerified||offer.sellerStatus==='suspended'} onClick={()=>moderate(offer,'published')}>Publicar</button><button className="button outline" disabled={busy} onClick={()=>moderate(offer,'rejected')}>Rejeitar</button></div></article>)}</div>:<p className="account-notice">Nenhuma oferta sinalizada.</p>}
    </>:<>
     <p className="account-notice">{contact.contactVerified?'WhatsApp confirmado. Interessados podem falar com você pelos seus anúncios publicados.':'Para receber interessados, confirme seu WhatsApp em Minha área.'}</p>
     {view==='area'&&<section className="panel"><h2>Meu WhatsApp</h2>
@@ -188,6 +191,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
       <Field label="Categoria"><select name="category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select></Field>
       <Field label="Condição"><select name="condition" aria-label="Condição" required defaultValue={editing?.condition||draft?.condition||''}><option value="" disabled>Selecione o estado</option><option>Novo</option><option>Usado</option><option>Não aplicável</option></select></Field>
      </div>
+     <Field label="Vídeo do produto (opcional)" hint="Cole um link público ou não listado do YouTube ou YouTube Shorts. Não é necessário pagar por armazenamento. Anúncios com vídeo novo passam por revisão."><input name="videoUrl" type="url" maxLength={300} placeholder="https://www.youtube.com/shorts/..." inputMode="url" defaultValue={editing?.videoId?videoWatchUrl(editing.videoId)||'':''}/></Field>
      <Field label="Descrição" hint="Conte o estado, os detalhes e o que está incluído."><textarea name="description" placeholder="Ex.: Mesa usada, bem conservada, com quatro cadeiras." required minLength={10} maxLength={2000} defaultValue={editing?.description||draft?.description}/></Field>
      <Field label={category==='Serviços'?'Atendimento (opcional)':'Entrega ou retirada (opcional)'} hint="Se deixar em branco, vocês combinam pelo WhatsApp."><input name="fulfillment" placeholder={category==='Serviços'?'Ex.: Atendimento remoto ou no local':'Ex.: Retirada no Poranga II'} maxLength={180} defaultValue={editing?.fulfillment||draft?.fulfillment}/></Field>
      <div className="contact-summary"><strong>WhatsApp para receber interessados</strong><span>{contact.whatsapp||account.whatsapp||'O número cadastrado na sua conta'}</span><small>O botão fica disponível após a confirmação do número pela equipe.</small></div>

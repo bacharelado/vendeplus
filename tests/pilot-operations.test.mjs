@@ -6,7 +6,7 @@ import {readMigrations,applyMigrations} from '../scripts/d1-migrations.mjs';
 import {verifyProductionBuild} from '../scripts/production-build-gate.mjs';
 const files=await readMigrations();
 
-for(const level of [0,3,4,5,6]){
+for(const level of [0,3,4,5,6,7]){
  test('migração da versão '+level+' mantém linhas e segunda passagem não executa DDL de negócio',async t=>{
   const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
   for(const f of files.slice(0,level))sqlite.exec(f.sql);
@@ -23,7 +23,7 @@ for(const level of [0,3,4,5,6]){
   }
   const log=[];
   assert.deepEqual(await applyMigrations((sql,params)=>{log.push(sql);return query(sql,params)},files),[]);
-  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,6);
+  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,7);
  });
 }
 test('0005 parcialmente aplicada é retomada, divergência e versões desconhecidas param sem substituir dados',async t=>{
