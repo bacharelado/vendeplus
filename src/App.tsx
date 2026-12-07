@@ -7,7 +7,6 @@ import {SellerPublicProfile} from './components/SellerPublicProfile';
 import {ReportListing} from './components/ReportListing';
 import {Icon} from './components/Icon';
 import {ContactLink} from './components/ContactLink';
-import {VideoFeature} from './components/VideoFeature';
 import {VideoEmbed} from './components/VideoEmbed';
 import {filterListings} from './lib/catalog.mjs';
 import {formatBRL} from './lib/pricing.mjs';
@@ -72,6 +71,7 @@ export function App(){
   const neighborhoodOptions=[...new Set(catalog.listings.map(item=>item.neighborhood).filter((value):value is string=>typeof value==='string'&&!!value.trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const neighborhoodFilterOptions=neighborhood==='Todos'?neighborhoodOptions:[...new Set([neighborhood,...neighborhoodOptions])];
   const browsing=Boolean(query.trim()||category!=='Todas'||neighborhood!=='Todos');
+  const isLaunch=catalog.kind==='ready'&&catalog.listings.length===0&&!browsing;
   const sparse=catalog.kind==='ready'&&!browsing&&filtered.length>0&&filtered.length<=2;
   const active=detail.id===route.id&&detail.kind==='ready'?detail.listing:undefined;
   useEffect(()=>{
@@ -105,7 +105,7 @@ export function App(){
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
             <h1>Sua próxima compra começa<span> perto de você.</span></h1>
-            <p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
+            {isLaunch?<p>Estamos abrindo a vitrine para todos os bairros de Itacoatiara. Ainda não há ofertas publicadas — seja um dos primeiros a anunciar.</p>:<p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>}
             <label className="simple-market-search discover-search">
               <Icon name="search"/>
               <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"/>
@@ -130,9 +130,9 @@ export function App(){
 
         <section id="ofertas" className="buyer-offers market-offers" aria-label="Anúncios locais">
           <div className="market-offers-heading">
-            <div><span className="market-section-kicker">OPORTUNIDADES PERTO DE VOCÊ</span><h2>O que estão anunciando por aqui</h2><p>Produtos e serviços publicados por vendedores locais.</p></div>
+            <div><span className="market-section-kicker">OPORTUNIDADES PERTO DE VOCÊ</span><h2>O que estão anunciando por aqui</h2>{isLaunch?<p>A vitrine está abrindo — ainda não há anúncios publicados.</p>:<p>Produtos e serviços publicados por vendedores locais.</p>}</div>
             <div className="market-offers-tools">
-              {catalog.kind==='ready'&&<span className="simple-market-count" role="status" aria-live="polite">{filtered.length} {filtered.length===1?'anúncio':'anúncios'}</span>}
+              {catalog.kind==='ready'&&filtered.length>0&&<span className="simple-market-count" role="status" aria-live="polite">{filtered.length} {filtered.length===1?'anúncio':'anúncios'}</span>}
               {(browsing||sortOrder!=='recentes')&&<button type="button" className="market-reset" onClick={reset}>Ver tudo <Icon name="close"/></button>}
             </div>
           </div>
@@ -157,8 +157,6 @@ export function App(){
           {nextCursor&&catalog.kind==='ready'&&<button className="button outline full" disabled={loadingMore} onClick={()=>void more()}>{loadingMore?'Carregando…':'Ver mais anúncios'}</button>}
         </section>
 
-        <VideoFeature/>
-
         <section id="como-comprar" className="market-guide" aria-labelledby="market-guide-title">
           <div className="market-guide-heading"><span className="market-section-kicker">SIMPLES ASSIM</span><h2 id="market-guide-title">Comprar perto de você ficou mais simples.</h2><p>Descubra ofertas locais, fale com quem anunciou e combine os detalhes diretamente. Sem checkout: a negociação acontece entre vocês.</p></div>
           <div className="market-guide-steps">
@@ -180,7 +178,7 @@ export function App(){
       {route.name==='admin'&&<SellerArea admin/>}
       {route.name==='indisponivel'&&<Empty title="Página não encontrada" icon="search"><p>Continue explorando as oportunidades locais.</p><a href={ROUTES.home} className="button primary">Voltar ao início</a></Empty>}
     </main>
-    <footer className="footer"><div className="container footer-grid"><div><a className="brand" href={ROUTES.home}>VENDE<span>+</span></a><p>Compre e venda na sua cidade.<br/>Marketplace VENDE+ ITA.</p><span className="footer-location"><Icon name="pin"/>Itacoatiara, Amazonas</span></div><div><h2>VENDE+ ITA</h2><a href={ROUTES.catalog}>Ver anúncios</a><a href={ROUTES.account}>Minha área</a><p>Um produto APOCALYPTIC.</p></div><div className="footer-contact"><h2>Fale com o criador</h2><p>Conecte-se com Helio ou fale diretamente pelo WhatsApp.</p><div className="footer-socials" aria-label="Redes sociais e contato do criador"><a className="footer-social" href="https://www.facebook.com/semessademehackear" target="_blank" rel="noopener noreferrer" aria-label="Facebook pessoal de Helio"><Icon name="facebook"/><span>Facebook</span></a><a className="footer-social" href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer" aria-label="Instagram pessoal de Helio"><Icon name="instagram"/><span>Instagram</span></a><a className="footer-social" href="https://wa.me/559281660856" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp pessoal de Helio"><Icon name="whatsapp"/><span>WhatsApp</span></a></div></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} VENDE+ · APOCALYPTIC</span><span>Compre e venda na sua cidade. Negocie com atenção.</span></div></footer>
+    <footer className="footer"><div className="container footer-grid"><div><a className="brand" href={ROUTES.home}>VENDE<span>+</span></a><p>Compre e venda na sua cidade.<br/>Marketplace VENDE+ ITA.</p><span className="footer-location"><Icon name="pin"/>Itacoatiara, Amazonas</span></div><div><h2>VENDE+ ITA</h2><a href={ROUTES.catalog}>Ver anúncios</a><a href={ROUTES.account}>Minha área</a><p>Um produto APOCALYPTIC.</p></div><div className="footer-contact"><h2>Acompanhe o criador</h2><p>Siga o Helio no Instagram e acompanhe o VENDE+.</p><div className="footer-socials" aria-label="Redes sociais do criador"><a className="footer-social" href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer" aria-label="Instagram pessoal de Helio"><Icon name="instagram"/><span>Instagram</span></a></div></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} VENDE+ · APOCALYPTIC</span><span>Compre e venda na sua cidade. Negocie com atenção.</span></div></footer>
     <nav className="mobile-bottom" aria-label="Atalhos para celular">{MOBILE_NAV.map(({id,label,icon,href})=><a key={id} href={href} aria-current={route.name===id?'page':undefined}><Icon name={icon}/>{label}</a>)}</nav>
     {dialog&&<Modal title={dialog.title} onClose={()=>setDialog(null)}>{dialog.content}</Modal>}
   </div>;
