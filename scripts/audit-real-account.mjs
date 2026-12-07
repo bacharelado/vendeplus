@@ -52,7 +52,7 @@ try{
   await page.locator('select[name="neighborhood"]').selectOption('Poranga II');
   await page.getByLabel('WhatsApp',{exact:true}).fill('+55 (92) 00000-0000');
   await page.getByRole('checkbox').check();
-  await page.getByRole('button',{name:'Criar conta',exact:true}).click();
+  await page.getByRole('button',{name:'Criar minha conta',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Meus anúncios'})).toBeVisible({timeout:25000});
  };
  await register(pageA,emails[0],'Auditoria privada A');
@@ -66,22 +66,27 @@ try{
  await expect(pageA.getByRole('heading',{name:'Meus anúncios'})).toBeVisible();
  stamp('Persistência real da sessão após recarregar');
 
+ await pageA.locator('details.profile-settings > summary').click();
+ await pageA.getByRole('textbox',{name:'@nome da vitrine'}).fill('qa-'+runId.slice(0,10));
+ await pageA.getByLabel('Tipo de vendedor').selectOption('business');
  await pageA.getByRole('textbox',{name:'Nome da loja ou negócio'}).fill('Auditoria privada A atualizada');
  await pageA.getByRole('textbox',{name:'Sobre você ou seu negócio'}).fill('Perfil exclusivo da auditoria automatizada.');
  await pageA.getByRole('button',{name:'Salvar perfil'}).click();
- await expect(pageA.getByRole('status').filter({hasText:'Perfil atualizado.'})).toBeVisible();
+ await expect(pageA.getByRole('status').filter({hasText:'Perfil atualizado com sucesso.'})).toBeVisible();
  const profile=await authApi(contextA,'profile');
- assert.equal(profile.body.profile.name,'Auditoria privada A atualizada');
+ assert.equal(profile.body.profile.businessName,'Auditoria privada A atualizada');
  stamp('Atualização do perfil e persistência no banco');
 
  const post=async(title,description)=>{
-  await pageA.getByRole('button',{name:'Publicar novo anúncio'}).click();
+  await pageA.getByRole('link',{name:'Publicar novo anúncio'}).click();
   await pageA.getByRole('textbox',{name:'Nome do produto ou serviço',exact:true}).fill(title);
   await pageA.locator('select[name="category"]').selectOption('Casa');
+  await pageA.locator('select[name="condition"]').selectOption('Novo');
   await pageA.getByRole('textbox',{name:'Preço (R$)'}).fill('25,90');
   await pageA.getByRole('textbox',{name:'Descrição',exact:true}).fill(description);
-  await pageA.getByRole('textbox',{name:'Como será a entrega?'}).fill('Somente auditoria; não há oferta comercial.');
+  await pageA.getByRole('textbox',{name:'Entrega ou retirada (opcional)'}).fill('Somente auditoria; não há oferta comercial.');
   await pageA.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
+  await pageA.goto(origin+'/#area',{waitUntil:'domcontentloaded'});
   await expect(pageA.locator('.account-offer').filter({hasText:title})).toBeVisible({timeout:20000});
   const owned=await authApi(contextA,'listings');
   const item=owned.body.listings.find(entry=>entry.title===title);
@@ -126,6 +131,7 @@ try{
  const editedTitle=normalTitle+' EDITADO';
  await pageA.getByRole('textbox',{name:'Nome do produto ou serviço',exact:true}).fill(editedTitle);
  await pageA.getByRole('button',{name:'Salvar alterações',exact:true}).click();
+ await pageA.goto(origin+'/#area',{waitUntil:'domcontentloaded'});
  await expect(pageA.locator('.account-offer').filter({hasText:editedTitle})).toBeVisible();
  const edited=await authApi(contextA,'listings');
  assert.equal(edited.body.listings.find(item=>item.id===published.id).title,editedTitle);
