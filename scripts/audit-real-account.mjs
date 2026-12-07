@@ -53,7 +53,7 @@ try{
   await page.getByLabel('WhatsApp',{exact:true}).fill('+55 (92) 00000-0000');
   await page.getByRole('checkbox').check();
   await page.getByRole('button',{name:'Criar conta',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Meus anúncios.'})).toBeVisible({timeout:25000});
+  await expect(page.getByRole('heading',{name:'Meus anúncios'})).toBeVisible({timeout:25000});
  };
  await register(pageA,emails[0],'Auditoria privada A');
  await register(pageB,emails[1],'Auditoria privada B');
@@ -63,7 +63,7 @@ try{
  stamp('Cadastro e autenticação de duas contas gravadas no D1');
 
  await pageA.reload({waitUntil:'domcontentloaded'});
- await expect(pageA.getByRole('heading',{name:'Meus anúncios.'})).toBeVisible();
+ await expect(pageA.getByRole('heading',{name:'Meus anúncios'})).toBeVisible();
  stamp('Persistência real da sessão após recarregar');
 
  await pageA.getByRole('textbox',{name:'Nome da loja ou negócio'}).fill('Auditoria privada A atualizada');
