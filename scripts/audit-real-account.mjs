@@ -66,7 +66,7 @@ try{
  await expect(pageA.getByRole('heading',{name:'Meus anúncios.'})).toBeVisible();
  stamp('Persistência real da sessão após recarregar');
 
- await pageA.getByRole('textbox',{name:'Nome comercial'}).fill('Auditoria privada A atualizada');
+ await pageA.getByRole('textbox',{name:'Nome da loja ou negócio'}).fill('Auditoria privada A atualizada');
  await pageA.getByRole('textbox',{name:'Sobre você ou seu negócio'}).fill('Perfil exclusivo da auditoria automatizada.');
  await pageA.getByRole('button',{name:'Salvar perfil'}).click();
  await expect(pageA.getByRole('status').filter({hasText:'Perfil atualizado.'})).toBeVisible();
@@ -76,10 +76,10 @@ try{
 
  const post=async(title,description)=>{
   await pageA.getByRole('button',{name:'Publicar novo anúncio'}).click();
-  await pageA.getByRole('textbox',{name:'O que você está vendendo?',exact:true}).fill(title);
+  await pageA.getByRole('textbox',{name:'Nome do produto ou serviço',exact:true}).fill(title);
   await pageA.locator('select[name="category"]').selectOption('Casa');
-  await pageA.getByRole('textbox',{name:'Preço em reais'}).fill('25,90');
-  await pageA.getByRole('textbox',{name:'Conte sobre o produto',exact:true}).fill(description);
+  await pageA.getByRole('textbox',{name:'Preço (R$)'}).fill('25,90');
+  await pageA.getByRole('textbox',{name:'Descrição',exact:true}).fill(description);
   await pageA.getByRole('textbox',{name:'Como será a entrega?'}).fill('Somente auditoria; não há oferta comercial.');
   await pageA.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
   await expect(pageA.locator('.account-offer').filter({hasText:title})).toBeVisible({timeout:20000});
@@ -124,7 +124,7 @@ try{
 
  await pageA.locator('.account-offer').filter({hasText:normalTitle}).getByRole('button',{name:'Editar'}).click();
  const editedTitle=normalTitle+' EDITADO';
- await pageA.getByRole('textbox',{name:'O que você está vendendo?',exact:true}).fill(editedTitle);
+ await pageA.getByRole('textbox',{name:'Nome do produto ou serviço',exact:true}).fill(editedTitle);
  await pageA.getByRole('button',{name:'Salvar alterações',exact:true}).click();
  await expect(pageA.locator('.account-offer').filter({hasText:editedTitle})).toBeVisible();
  const edited=await authApi(contextA,'listings');
