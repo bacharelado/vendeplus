@@ -8,6 +8,7 @@ import {ReportListing} from './components/ReportListing';
 import {Icon} from './components/Icon';
 import {ContactLink} from './components/ContactLink';
 import {VideoFeature} from './components/VideoFeature';
+import {VideoEmbed} from './components/VideoEmbed';
 import {filterListings} from './lib/catalog.mjs';
 import {formatBRL} from './lib/pricing.mjs';
 import {fetchCatalogPage,fetchListing,type CatalogState} from './lib/api';
@@ -68,6 +69,8 @@ export function App(){
   const reset=()=>{setQuery('');setCategory('Todas');setNeighborhood('Todos');setSortOrder('recentes')};
   const browse=()=>{reset();if(route.name!=='inicio')location.hash=ROUTES.catalog;else document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})};
   const filtered=filterListings(catalog.listings,{query,category,neighborhood,sortOrder});
+  const neighborhoodOptions=[...new Set(catalog.listings.map(item=>item.neighborhood).filter((value):value is string=>typeof value==='string'&&!!value.trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const neighborhoodFilterOptions=neighborhood==='Todos'?neighborhoodOptions:[...new Set([neighborhood,...neighborhoodOptions])];
   const browsing=Boolean(query.trim()||category!=='Todas'||neighborhood!=='Todos');
   const sparse=catalog.kind==='ready'&&!browsing&&filtered.length>0&&filtered.length<=2;
   const active=detail.id===route.id&&detail.kind==='ready'?detail.listing:undefined;
@@ -102,7 +105,7 @@ export function App(){
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
             <h1>Sua próxima compra começa<span> perto de você.</span></h1>
-            <p>Encontre produtos e serviços anunciados em Poranga I, Poranga II e Jacarezinho, em Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
+            <p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
             <label className="simple-market-search discover-search">
               <Icon name="search"/>
               <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"/>
@@ -112,7 +115,7 @@ export function App(){
           <aside className="discover-hero-panel" aria-label="Por que usar o VENDE+">
             <span className="discover-panel-kicker">COLOQUE SEU NEGÓCIO NA VITRINE LOCAL</span>
             <div className="discover-panel-mark">VENDE<span>+</span></div>
-            <div className="discover-panel-list"><span><Icon name="check"/> Anuncie produtos e serviços</span><span><Icon name="message-circle"/> Receba contatos pelo WhatsApp</span><span><Icon name="pin"/> Alcance pessoas dos bairros atendidos</span></div>
+            <div className="discover-panel-list"><span><Icon name="check"/> Anuncie produtos e serviços</span><span><Icon name="message-circle"/> Receba contatos pelo WhatsApp</span><span><Icon name="pin"/> Alcance pessoas de toda a cidade</span></div>
             <a href={ROUTES.publish} className="discover-panel-link">Comece a vender <Icon name="arrow"/></a>
           </aside>
         </section>
@@ -134,9 +137,9 @@ export function App(){
             </div>
           </div>
           <div className="catalog-controls">
-            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas dos bairros atendidos em Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
+            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas de Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
             <div className="catalog-selects">
-              <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option><option>Poranga I</option><option>Poranga II</option><option>Jacarezinho</option></select></label>
+              <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option>{neighborhoodFilterOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
               <label><span>Ordenar por</span><select value={sortOrder} onChange={e=>setSortOrder(e.target.value as 'recentes'|'menor'|'maior')}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></label>
             </div>
           </div>
@@ -170,7 +173,7 @@ export function App(){
         </section>
         <p className="buyer-safety"><Icon name="shield"/>Confira o produto e combine a entrega antes de pagar. O VENDE+ não intermedeia pagamentos.</p>
       </div>}
-      {route.name==='anuncio'&&(active?<><a href={ROUTES.catalog} className="back"><Icon name="arrow"/>Voltar às ofertas</a><div className="detail"><div className="detail-media"><span aria-hidden="true">{categories.find(c=>c.name===active.category)?.emoji}</span>{active.image&&<img src={active.image} alt={active.title} referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true}}/>}</div><div className="detail-copy"><span className="eyebrow">{active.category} · {active.condition}</span><h1>{active.title}</h1><strong className="big-price">{formatBRL(active.priceCents)}</strong><span className="detail-location"><Icon name="pin"/>{active.neighborhood||'Poranga e Jacarezinho'}</span><div className="seller-box"><span className="seller-avatar"><Icon name="user"/></span><div><small>Anunciado por</small><a className="text-link" href={active.sellerId?sellerHref(active.sellerId):ROUTES.catalog}><strong>{active.seller}</strong></a></div></div>{active.canContact?<ContactLink listing={active}/>:<p className="contact-unavailable">Contato do anunciante indisponível no momento.</p>}<button className="button outline full" onClick={()=>void share(active)}>Compartilhar anúncio</button><ReportListing listingId={active.id}/><h2>Sobre esta oferta</h2><p className="description">{active.description}</p><h2>{active.category==='Serviços'?'Como será o atendimento?':'Como será a entrega?'}</h2><p>{active.category==='Serviços'&&active.fulfillment==='Retirada ou entrega a combinar pelo WhatsApp.'?'Atendimento a combinar pelo WhatsApp.':active.fulfillment}</p><div className="safety-note"><Icon name="shield"/><p>Confira o produto e combine as condições diretamente com quem anuncia. O VENDE+ não recebe nem intermedeia pagamentos.</p></div></div></div></>:detail.id!==route.id||detail.kind==='loading'?<div role="status" className="catalog-loading">Carregando anúncio…</div>:<Empty title={detail.kind==='unavailable'?'Não foi possível carregar esta oferta':'Esta oferta não está disponível'}><p>{detail.kind==='unavailable'?'Tente novamente em alguns instantes.':'Ela pode ter sido encerrada ou retirada do catálogo.'}</p><a className="button primary" href={ROUTES.catalog}>Ver anúncios</a></Empty>)}
+      {route.name==='anuncio'&&(active?<><a href={ROUTES.catalog} className="back"><Icon name="arrow"/>Voltar às ofertas</a><div className="detail"><div className="detail-media"><span aria-hidden="true">{categories.find(c=>c.name===active.category)?.emoji}</span>{active.image&&<img src={active.image} alt={active.title} referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true}}/>}</div><div className="detail-copy"><span className="eyebrow">{active.category} · {active.condition}</span><h1>{active.title}</h1><strong className="big-price">{formatBRL(active.priceCents)}</strong><span className="detail-location"><Icon name="pin"/>{active.neighborhood||'Poranga e Jacarezinho'}</span><div className="seller-box"><span className="seller-avatar"><Icon name="user"/></span><div><small>Anunciado por</small><a className="text-link" href={active.sellerId?sellerHref(active.sellerId):ROUTES.catalog}><strong>{active.seller}</strong></a></div></div>{active.canContact?<ContactLink listing={active}/>:<p className="contact-unavailable">Contato do anunciante indisponível no momento.</p>}<button className="button outline full" onClick={()=>void share(active)}>Compartilhar anúncio</button><ReportListing listingId={active.id}/><h2>Sobre esta oferta</h2><p className="description">{active.description}</p>{active.videoId&&<VideoEmbed videoId={active.videoId} title={active.title}/> }<h2>{active.category==='Serviços'?'Como será o atendimento?':'Como será a entrega?'}</h2><p>{active.category==='Serviços'&&active.fulfillment==='Retirada ou entrega a combinar pelo WhatsApp.'?'Atendimento a combinar pelo WhatsApp.':active.fulfillment}</p><div className="safety-note"><Icon name="shield"/><p>Confira o produto e combine as condições diretamente com quem anuncia. O VENDE+ não recebe nem intermedeia pagamentos.</p></div></div></div></>:detail.id!==route.id||detail.kind==='loading'?<div role="status" className="catalog-loading">Carregando anúncio…</div>:<Empty title={detail.kind==='unavailable'?'Não foi possível carregar esta oferta':'Esta oferta não está disponível'}><p>{detail.kind==='unavailable'?'Tente novamente em alguns instantes.':'Ela pode ter sido encerrada ou retirada do catálogo.'}</p><a className="button primary" href={ROUTES.catalog}>Ver anúncios</a></Empty>)}
       {route.name==='vendedor'&&route.sellerId&&<SellerPublicProfile key={route.sellerId} id={route.sellerId}/>}
       {route.recover&&<AccountSupport/>}
       {!route.recover&&['entrar','area','publicar'].includes(route.name)&&<SellerArea key={route.name+':'+(route.draftId||route.editId||(route.register?'cadastro':''))} view={route.name as 'entrar'|'area'|'publicar'} draftId={route.draftId} editId={route.editId}/>}

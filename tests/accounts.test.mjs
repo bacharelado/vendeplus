@@ -48,9 +48,18 @@ test('somente admin revisa vendedor e anúncio, deixando trilha no banco',async(
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'sold'},owner.cookie)).status,200);assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
 });
 test('validação rejeita preço, bairro e consentimento inválidos',async()=>{
- const h=harness();assert.equal((await h.request('register','POST',{...registration(),acceptContact:false})).status,400);assert.equal((await h.request('register','POST',{...registration(),neighborhood:'Outro bairro'})).status,400);
- const owner=await h.request('register','POST',registration());for(const data of [{...offer(),priceCents:-1},{...offer(),priceCents:null},{...offer(),neighborhood:'Manaus'},{...offer(),title:'   '}])assert.equal((await h.request('listings','POST',data,owner.cookie)).status,400);
+ const h=harness();assert.equal((await h.request('register','POST',{...registration(),acceptContact:false})).status,400);assert.equal((await h.request('register','POST',{...registration(),neighborhood:'   '})).status,400);assert.equal((await h.request('register','POST',{...registration(),neighborhood:'B'.repeat(81)})).status,400);
+ const owner=await h.request('register','POST',registration());for(const data of [{...offer(),priceCents:-1},{...offer(),priceCents:null},{...offer(),neighborhood:''},{...offer(),neighborhood:'B'.repeat(81)},{...offer(),title:'   '}])assert.equal((await h.request('listings','POST',data,owner.cookie)).status,400);
  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_listings').get().n,0);
+});
+test('bairro em texto livre passa na validação para qualquer bairro de Itacoatiara',async()=>{
+ // A validação aceita texto livre; a trava CHECK do banco (migração 0002) ainda
+ // limita os valores até a migração de remoção do CHECK ser aprovada e aplicada.
+ // Por isso aqui só se afirma que a validação não rejeita (não é 400).
+ const h=harness(),registered=await h.request('register','POST',{...registration(),neighborhood:'Centro'});
+ assert.notEqual(registered.status,400);
+ const owner=await h.request('register','POST',registration());
+ assert.notEqual((await h.request('listings','POST',{...offer(),neighborhood:'Jardim Adriana'},owner.cookie)).status,400);
 });
 test('limite de tentativas persiste no banco sem guardar IP e e-mail em texto',async()=>{
  const h=harness();for(let i=0;i<10;i++)await h.request('login','POST',registration());assert.equal((await h.request('login','POST',registration())).status,429);assert(h.sqlite.prepare('SELECT key FROM marketplace_rate_limits').all().every(row=>/^[a-f0-9]{64}$/.test(row.key)));

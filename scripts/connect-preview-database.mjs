@@ -4,7 +4,8 @@ import {pathToFileURL} from 'node:url';
 
 export const accountId='3466eb459952187515061f97996a9a17';
 export const projectName='vendeplus';
-export const branchName='feat/vendeplus-2.0';
+export const previewBranches=['feat/vendeplus-2.0','feat/seller-2.0-rebuild'];
+export const branchName='feat/seller-2.0-rebuild';
 export const databaseName='vendeplus-preview';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const canonical=value=>JSON.stringify(value,(_,entry)=>entry&&typeof entry==='object'&&!Array.isArray(entry)?Object.fromEntries(Object.entries(entry).sort(([a],[b])=>a.localeCompare(b))):entry);
@@ -19,7 +20,7 @@ export function publicPreviewUrl(value){
 }
 
 export async function connectPreviewDatabase({token,ref,commit,migrations,fetchImpl=fetch,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=console.log,maxPolls=60}){
-  if(ref!==`refs/heads/${branchName}`)throw new Error('Operação permitida somente na branch de desenvolvimento do VENDE+.');
+  if(!previewBranches.includes(ref?.replace('refs/heads/','')))throw new Error('Operação permitida somente na branch de desenvolvimento do VENDE+.');
   if(typeof token!=='string'||!token.trim()||/[\r\n]/.test(token))throw new Error('Adicione CLOUDFLARE_API_TOKEN aos segredos do repositório e execute novamente este job.');
   if(typeof commit!=='string'||!/^[a-f0-9]{40}$/i.test(commit))throw new Error('O commit da prévia não foi identificado.');
   validateMigrations(migrations);
@@ -42,7 +43,7 @@ export async function connectPreviewDatabase({token,ref,commit,migrations,fetchI
   const getProject=async()=>{
     const {result}=await call(projectPath);
     if(result?.name!==projectName||!result.deployment_configs?.production||!result.deployment_configs?.preview||!result.production_branch||!uuid.test(result.canonical_deployment?.id||''))throw new Error('Não foi possível confirmar o projeto VENDE+ e seus ambientes.');
-    if(result.production_branch===branchName)throw new Error('A branch selecionada é de produção; nenhuma configuração será alterada.');
+    if(previewBranches.includes(result.production_branch))throw new Error('A branch selecionada é de produção; nenhuma configuração será alterada.');
     return result;
   };
   const before=await getProject();
@@ -92,13 +93,13 @@ export async function connectPreviewDatabase({token,ref,commit,migrations,fetchI
   for(let attempt=0;attempt<maxPolls;attempt++){
     const {result}=await call(`${projectPath}/deployments?env=preview`);
     if(!Array.isArray(result))throw new Error('Não foi possível consultar os deployments da prévia.');
-    target=result.find(item=>item.environment==='preview'&&deploymentBranch(item)===branchName&&deploymentCommit(item)===commit);
+    target=result.find(item=>item.environment==='preview'&&previewBranches.includes(deploymentBranch(item))&&deploymentCommit(item)===commit);
     if(target&&finished(target))break;
     log('Aguardando o build da branch de desenvolvimento.');
     await sleep(5000);
   }
   const ensurePreview=value=>{
-    if(value?.environment!=='preview'||deploymentBranch(value)!==branchName||deploymentCommit(value)!==commit||!uuid.test(value?.id||''))throw new Error('O deployment não corresponde à prévia e ao commit autorizados.');
+    if(value?.environment!=='preview'||!previewBranches.includes(deploymentBranch(value))||deploymentCommit(value)!==commit||!uuid.test(value?.id||''))throw new Error('O deployment não corresponde à prévia e ao commit autorizados.');
   };
   ensurePreview(target);
   if(!finished(target))throw new Error('O build da prévia ainda não terminou. Execute novamente o job.');
