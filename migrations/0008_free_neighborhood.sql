@@ -1,0 +1,10 @@
+PRAGMA foreign_keys=OFF;
+CREATE TABLE marketplace_accounts__new (id TEXT PRIMARY KEY REFERENCES marketplace_sellers(id), email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, neighborhood TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'seller' CHECK(role IN ('seller','admin')), created_at INTEGER NOT NULL DEFAULT(unixepoch()));
+INSERT INTO marketplace_accounts__new (id, email, password_hash, neighborhood, role, created_at) SELECT id, email, password_hash, neighborhood, role, created_at FROM marketplace_accounts;
+DROP TABLE marketplace_accounts;
+ALTER TABLE marketplace_accounts__new RENAME TO marketplace_accounts;
+CREATE TABLE marketplace_listing_details__new (listing_id INTEGER PRIMARY KEY REFERENCES marketplace_listings(id) ON DELETE CASCADE, neighborhood TEXT NOT NULL, request_id TEXT NOT NULL, seller_id TEXT NOT NULL REFERENCES marketplace_sellers(id), UNIQUE(seller_id,request_id));
+INSERT INTO marketplace_listing_details__new (listing_id, neighborhood, request_id, seller_id) SELECT listing_id, neighborhood, request_id, seller_id FROM marketplace_listing_details;
+DROP TABLE marketplace_listing_details;
+ALTER TABLE marketplace_listing_details__new RENAME TO marketplace_listing_details;
+PRAGMA foreign_keys=ON;

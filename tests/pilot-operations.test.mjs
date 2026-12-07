@@ -6,7 +6,7 @@ import {readMigrations,applyMigrations} from '../scripts/d1-migrations.mjs';
 import {verifyProductionBuild} from '../scripts/production-build-gate.mjs';
 const files=await readMigrations();
 
-for(const level of [0,3,4,5,6,7]){
+for(const level of [0,3,4,5,6,7,8]){
  test('migração da versão '+level+' mantém linhas e segunda passagem não executa DDL de negócio',async t=>{
   const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
   for(const f of files.slice(0,level))sqlite.exec(f.sql);
@@ -21,9 +21,17 @@ for(const level of [0,3,4,5,6,7]){
    assert.equal(row.display_name,'Loja existente');assert.equal(row.whatsapp,'5592999991234');assert.equal(row.status,'approved');assert.equal(row.verified_whatsapp,null);assert.equal(row.profile_contact,0);
    if(level>=5)assert.equal(sqlite.prepare("SELECT slug FROM marketplace_seller_profiles WHERE seller_id='test'").get().slug,'loja-local');
   }
+  sqlite.exec("INSERT INTO marketplace_sellers(id,display_name,whatsapp,status) VALUES ('livre','Loja livre','5592999991234','approved')");
+  sqlite.exec("INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES ('livre','livre@example.invalid','hash','Centro')");
+  assert.equal(sqlite.prepare("SELECT neighborhood FROM marketplace_accounts WHERE id='livre'").get().neighborhood,'Centro');
+  sqlite.exec("INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES ('livre','Produto livre','Descrição válida para teste',1000,'Casa','Usado','Retirada','published')");
+  const listingId=sqlite.prepare('SELECT id FROM marketplace_listings WHERE seller_id=?').get('livre').id;
+  sqlite.exec("INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) VALUES ("+listingId+",'Jardim Adriana','req-livre','livre')");
+  assert.equal(sqlite.prepare('SELECT neighborhood FROM marketplace_listing_details WHERE listing_id=?').get(listingId).neighborhood,'Jardim Adriana');
+  assert.equal(sqlite.prepare("PRAGMA foreign_key_check").all().length,0);
   const log=[];
   assert.deepEqual(await applyMigrations((sql,params)=>{log.push(sql);return query(sql,params)},files),[]);
-  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,7);
+  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,8);
  });
 }
 test('0005 parcialmente aplicada é retomada, divergência e versões desconhecidas param sem substituir dados',async t=>{
