@@ -69,6 +69,8 @@ export function App(){
   const reset=()=>{setQuery('');setCategory('Todas');setNeighborhood('Todos');setSortOrder('recentes')};
   const browse=()=>{reset();if(route.name!=='inicio')location.hash=ROUTES.catalog;else document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})};
   const filtered=filterListings(catalog.listings,{query,category,neighborhood,sortOrder});
+  const neighborhoodOptions=[...new Set(catalog.listings.map(item=>item.neighborhood).filter((value):value is string=>typeof value==='string'&&!!value.trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const neighborhoodFilterOptions=neighborhood==='Todos'?neighborhoodOptions:[...new Set([neighborhood,...neighborhoodOptions])];
   const browsing=Boolean(query.trim()||category!=='Todas'||neighborhood!=='Todos');
   const sparse=catalog.kind==='ready'&&!browsing&&filtered.length>0&&filtered.length<=2;
   const active=detail.id===route.id&&detail.kind==='ready'?detail.listing:undefined;
@@ -103,7 +105,7 @@ export function App(){
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
             <h1>Sua próxima compra começa<span> perto de você.</span></h1>
-            <p>Encontre produtos e serviços anunciados em Poranga I, Poranga II e Jacarezinho, em Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
+            <p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>
             <label className="simple-market-search discover-search">
               <Icon name="search"/>
               <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"/>
@@ -113,7 +115,7 @@ export function App(){
           <aside className="discover-hero-panel" aria-label="Por que usar o VENDE+">
             <span className="discover-panel-kicker">COLOQUE SEU NEGÓCIO NA VITRINE LOCAL</span>
             <div className="discover-panel-mark">VENDE<span>+</span></div>
-            <div className="discover-panel-list"><span><Icon name="check"/> Anuncie produtos e serviços</span><span><Icon name="message-circle"/> Receba contatos pelo WhatsApp</span><span><Icon name="pin"/> Alcance pessoas dos bairros atendidos</span></div>
+            <div className="discover-panel-list"><span><Icon name="check"/> Anuncie produtos e serviços</span><span><Icon name="message-circle"/> Receba contatos pelo WhatsApp</span><span><Icon name="pin"/> Alcance pessoas de toda a cidade</span></div>
             <a href={ROUTES.publish} className="discover-panel-link">Comece a vender <Icon name="arrow"/></a>
           </aside>
         </section>
@@ -135,9 +137,9 @@ export function App(){
             </div>
           </div>
           <div className="catalog-controls">
-            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas dos bairros atendidos em Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
+            <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas de Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
             <div className="catalog-selects">
-              <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option><option>Poranga I</option><option>Poranga II</option><option>Jacarezinho</option></select></label>
+              <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option>{neighborhoodFilterOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
               <label><span>Ordenar por</span><select value={sortOrder} onChange={e=>setSortOrder(e.target.value as 'recentes'|'menor'|'maior')}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></label>
             </div>
           </div>
