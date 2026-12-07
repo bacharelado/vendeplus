@@ -12,9 +12,9 @@ type Row=Record<string,unknown>;
 type Statement={bind:(...values:unknown[])=>Statement;first:()=>Promise<Row|null>;all:()=>Promise<{results:Row[]}>;run:()=>Promise<{meta:{changes:number}}>};
 export type Database={prepare:(query:string)=>Statement;batch:(statements:Statement[])=>Promise<unknown[]>};
 type Context={request:Request;env:PhotoEnv&{MARKETPLACE_DB?:Database};waitUntil?:(task:Promise<unknown>)=>void};
-const neighborhoods=['Poranga I','Poranga II','Jacarezinho'];
 const reservedSlugs=new Set(['admin','api','area','catalogo','entrar','inicio','publicar','suporte','vendeplus','vendedor']);
 const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'];
+function validNeighborhood(value:unknown){if(typeof value!=='string'||!value.trim()||value.trim().length>80)return '';return value.trim()}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 function listingVideo(data:Row){
  const raw=data.videoUrl===undefined?'':data.videoUrl;
@@ -45,7 +45,7 @@ export async function session(db:Database,request:Request){
 function sessionStatement(db:Database,id:string,token:string){return db.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,unixepoch()+604800)').bind(hash(token),id)}
 function listingData(data:Row){
  const title=text(data.title,5,90),description=text(data.description,10,2000),fulfillment=text(data.fulfillment,1,180);
- if(typeof data.category!=='string'||!categories.includes(data.category)||typeof data.condition!=='string'||!['Novo','Usado','Não aplicável'].includes(data.condition)||typeof data.neighborhood!=='string'||!neighborhoods.includes(data.neighborhood))throw new Failure('Categoria, condição ou bairro inválido.');
+ if(typeof data.category!=='string'||!categories.includes(data.category)||typeof data.condition!=='string'||!['Novo','Usado','Não aplicável'].includes(data.condition)||!validNeighborhood(data.neighborhood))throw new Failure('Categoria, condição ou bairro inválido.');
  if(data.priceCents!==null&&(!Number.isSafeInteger(data.priceCents)||Number(data.priceCents)<=0||Number(data.priceCents)>100000000)||data.priceCents===null&&data.category!=='Serviços')throw new Failure('Informe um preço válido.');
  return [title,description,data.priceCents,data.category,data.condition,fulfillment];
 }
@@ -73,10 +73,10 @@ export async function handleAccount(context:Context){
    await rate(db,`auth-email:${email}`,10);
    const token=randomBytes(32).toString('hex');
    if(path==='/register'){
-    const name=text(data.name,2,80),whatsapp=normalizeWhatsapp(data.whatsapp);
-    if(!whatsapp||typeof data.neighborhood!=='string'||!neighborhoods.includes(data.neighborhood)||data.acceptContact!==true)throw new Failure('Informe o bairro, um WhatsApp brasileiro com DDD e autorize sua divulgação nos anúncios aprovados.');
+    const name=text(data.name,2,80),whatsapp=normalizeWhatsapp(data.whatsapp),neighborhood=validNeighborhood(data.neighborhood);
+    if(!whatsapp||!neighborhood||data.acceptContact!==true)throw new Failure('Informe o bairro, um WhatsApp brasileiro com DDD e autorize sua divulgação nos anúncios aprovados.');
     const encoded=await passwordHash(password),id=crypto.randomUUID();
-    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4))))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,data.neighborhood),sessionStatement(db,id,token)])}
+    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4))))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood),sessionStatement(db,id,token)])}
     catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
     return reply({account:await db.prepare(`SELECT ${accountFields} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first()},201,{'Set-Cookie':cookie(token)});
    }
@@ -108,7 +108,7 @@ export async function handleAccount(context:Context){
    const status=videoId||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published';
    const results=await db.batch([
     db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,video_id,status) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values,videoId,status,account.id),
-    db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,data.neighborhood,requestId,account.id,id,account.id),
+    db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,validNeighborhood(data.neighborhood),requestId,account.id,id,account.id),
     db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)").bind(id,account.id,status==='published'?'auto_published':'flagged_for_review',id,account.id)
    ]);
    if(Number((results[0] as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);
@@ -147,7 +147,7 @@ export async function handleAccount(context:Context){
     // A concurrent removal/moderation decision must not be undone by a stale edit.
     const results=await db.batch([
      db.prepare('UPDATE marketplace_listings SET title=?,description=?,price_cents=?,category=?,condition=?,fulfillment=?,video_id=?,status=? WHERE id=? AND seller_id=? AND status=?').bind(...values,videoId,status,id,account.id,current.status),
-     db.prepare('UPDATE marketplace_listing_details SET neighborhood=? WHERE listing_id=? AND seller_id=? AND changes()=1').bind(data.neighborhood,id,account.id),
+     db.prepare('UPDATE marketplace_listing_details SET neighborhood=? WHERE listing_id=? AND seller_id=? AND changes()=1').bind(validNeighborhood(data.neighborhood),id,account.id),
      db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE changes()=1').bind(id,account.id,'edited')
     ]);
     if(Number((results[0] as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('O anúncio mudou. Atualize a página antes de editar.',409);
