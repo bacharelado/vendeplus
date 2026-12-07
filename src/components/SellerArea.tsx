@@ -138,7 +138,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     {register&&<Field label="Seu nome"><input name="name" required minLength={2} maxLength={80} autoComplete="name"/></Field>}
     <Field label="E-mail"><input name="email" type="email" required maxLength={254} autoComplete="email"/></Field>
     <label>Senha<input name="password" type="password" required minLength={8} maxLength={128} autoComplete={register?'new-password':'current-password'} aria-label="Senha" aria-describedby="password-help"/><span id="password-help" className="field-help">Use de 8 a 128 caracteres.</span></label>
-    {register&&<><label>Bairro<select name="neighborhood" required><option>Poranga I</option><option>Poranga II</option><option>Jacarezinho</option></select></label><label>WhatsApp<input name="whatsapp" type="tel" required maxLength={32} placeholder="(92) 99999-9999" autoComplete="tel"/></label><label className="consent"><input type="checkbox" name="acceptContact" required/>Autorizo que interessados nos meus anúncios publicados abram uma conversa com meu WhatsApp após a confirmação do número.</label></>}
+    {register&&<><label>Bairro<input name="neighborhood" type="text" required minLength={1} maxLength={80} placeholder="Ex.: Centro" autoComplete="address-level2"/></label><label>WhatsApp<input name="whatsapp" type="tel" required maxLength={32} placeholder="(92) 99999-9999" autoComplete="tel"/></label><label className="consent"><input type="checkbox" name="acceptContact" required/>Autorizo que interessados nos meus anúncios publicados abram uma conversa com meu WhatsApp após a confirmação do número.</label></>}
     {!register&&<a className="text-link" href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">Precisa de ajuda para entrar? Fale no WhatsApp</a>}
     <Button disabled={busy} type="submit">{busy?'Aguarde…':register?'Criar minha conta':'Entrar na minha conta'}</Button>
 
@@ -185,7 +185,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
      <Field label="Nome do produto ou serviço"><input name="title" placeholder="Ex.: Mesa de madeira com 4 cadeiras" required minLength={5} maxLength={90} defaultValue={editing?.title||draft?.title}/></Field>
      <div className="form-row">
       <Field label="Preço (R$)" hint={category==='Serviços'?'Deixe em branco para combinar um orçamento.':'Informe o valor total do produto.'}><input name="price" placeholder="Ex.: 25,00" inputMode="decimal" required={category!=='Serviços'} maxLength={20} defaultValue={(editing?.priceCents??draft?.priceCents)!=null?((Number(editing?.priceCents??draft?.priceCents)/100).toFixed(2).replace('.',',')):''}/></Field>
-      <Field label="Bairro"><select name="neighborhood" defaultValue={editing?.neighborhood||account.neighborhood}><option>Poranga I</option><option>Poranga II</option><option>Jacarezinho</option></select></Field>
+      <Field label="Bairro"><input name="neighborhood" type="text" required minLength={1} maxLength={80} placeholder="Ex.: Centro" defaultValue={editing?.neighborhood||account.neighborhood}/></Field>
      </div>
      <div className="form-row">
       <Field label="Categoria"><select name="category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select></Field>
