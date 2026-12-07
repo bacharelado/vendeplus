@@ -83,7 +83,7 @@ try{
   await pageA.locator('select[name="category"]').selectOption('Casa');
   await pageA.locator('select[name="condition"]').selectOption('Novo');
   await pageA.getByRole('textbox',{name:'Preço (R$)'}).fill('25,90');
-  await pageA.getByRole('textbox',{name:'Descrição',exact:true}).fill(description);
+  await pageA.locator('textarea[name="description"]').fill(description);
   await pageA.getByRole('textbox',{name:'Entrega ou retirada (opcional)'}).fill('Somente auditoria; não há oferta comercial.');
   await pageA.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
   await pageA.goto(origin+'/#area',{waitUntil:'domcontentloaded'});
@@ -104,7 +104,8 @@ try{
  const published=await post(normalTitle,'Registro temporário exclusivamente para testar publicação automática na prévia.');
  assert.equal(published.status,'published');
  const catalog=await (await contextB.request.get(origin+'/api/listings')).json();
- assert.ok(catalog.listings.some(item=>item.id===published.id),'Publicação não apareceu na API pública');
+ const publicListing=catalog.listings.find(item=>item.id===published.id);
+ assert.ok(publicListing,'Publicação não apareceu na API pública');
  stamp('Publicação automática na vitrine real da prévia');
 
  const forbidden=await authApi(contextB,'listings/'+published.id,'PATCH',{status:'removed'});
@@ -116,8 +117,10 @@ try{
 
  await pageB.goto(origin+'/#anuncio-'+published.id,{waitUntil:'domcontentloaded'});
  await expect(pageB.getByRole('heading',{name:normalTitle})).toBeVisible({timeout:15000});
- await expect(pageB.getByRole('link',{name:/Conversar no WhatsApp/})).toHaveAttribute('href',/^https:\/\/wa\.me\/5592000000000\?text=/);
- stamp('Visibilidade no navegador do comprador e link WhatsApp');
+ assert.equal(publicListing.canContact,false,'Vendedor não verificado não deve expor contato na API pública');
+ await expect(pageB.locator('.contact-unavailable')).toHaveText('Contato do anunciante indisponível no momento.');
+ await expect(pageB.getByRole('link',{name:/Conversar no WhatsApp/})).toHaveCount(0);
+ stamp('Visibilidade no comprador e contato indisponível para vendedor não verificado');
 
  await pageB.getByRole('button',{name:'Denunciar este anúncio'}).click();
  await pageB.locator('.report-form select').selectOption('fraud');
