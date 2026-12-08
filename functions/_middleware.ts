@@ -4,8 +4,9 @@ const policy = [
   "default-src 'self'", "base-uri 'none'", "object-src 'none'",
   "frame-ancestors 'none'", "form-action 'self'", "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com", "img-src 'self' https: data: blob:",
-  "connect-src 'self'", "frame-src https://drive.google.com https://www.youtube-nocookie.com", "worker-src 'none'"
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' https: data: blob:",
+  "connect-src 'self'", "frame-src https://www.youtube-nocookie.com", "worker-src 'none'"
 ].join('; ');
 
 export async function onRequest({request, next}: PagesContext): Promise<Response> {
