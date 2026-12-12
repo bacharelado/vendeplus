@@ -10,6 +10,7 @@ export const ROUTES = Object.freeze({
   account: '#area',
   publish: '#publicar',
   admin: '#admin',
+  terms: '#termos',
 });
 
 export const MOBILE_NAV = Object.freeze([
@@ -44,6 +45,7 @@ export function readRoute(rawHash = '') {
   if (hash === 'como-funciona') return {name:'inicio',section:'como-comprar'};
   if (hash === 'painel' || hash === 'conta') return {name:'area'};
   if (hash === 'cadastro') return {name:'entrar',register:true};
+  if (hash === 'termos') return {name:'termos'};
   if (hash === 'anunciar') return {name:'publicar'};
   return {name:['inicio','entrar','area','publicar','admin'].includes(hash)?hash:'indisponivel'};
 }

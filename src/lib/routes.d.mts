@@ -1,4 +1,4 @@
-export type RouteName = 'inicio'|'anuncio'|'vendedor'|'entrar'|'area'|'publicar'|'admin'|'indisponivel';
+export type RouteName = 'inicio'|'anuncio'|'vendedor'|'entrar'|'area'|'publicar'|'admin'|'termos'|'indisponivel';
 export interface Route {
   name: RouteName;
   id?: number;
@@ -12,7 +12,7 @@ export interface Route {
 export const ROUTES: Readonly<{
   home: string; catalog: string; howItWorks: string;
   login: string; register: string; recovery: string;
-  account: string; publish: string; admin: string;
+  account: string; publish: string; admin: string; terms: string;
 }>;
 export const MOBILE_NAV: ReadonlyArray<Readonly<{id:'inicio'|'publicar'|'area';label:string;icon:string;href:string}>>;
 export function listingHref(id:number):string;

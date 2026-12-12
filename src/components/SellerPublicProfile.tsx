@@ -34,10 +34,10 @@ export function SellerPublicProfile({id}:{id:string}){
      <div className="seller-profile-actions">{whatsapp&&<a className="button primary" href={whatsapp} target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a>}<button className="button outline" onClick={()=>void share()}>Compartilhar vitrine</button><button className="button outline" onClick={()=>setReport(v=>!v)}>Denunciar vendedor</button></div>
     </div>
    </header>
-   {report&&<form className="panel report-form" onSubmit={sendReport}><h2>Denunciar vendedor</h2><label>Motivo<select name="reason" defaultValue="spam"><option value="spam">Spam</option><option value="fraud">Suspeita de golpe</option><option value="impersonation">Falsa identidade</option><option value="prohibited">Conteúdo proibido</option><option value="other">Outro</option></select></label><label>Detalhes (opcional)<textarea name="details" maxLength={500} placeholder="Descreva o problema sem incluir dados pessoais."/></label><button className="button primary">Enviar denúncia</button></form>}
+   {report&&<form className="panel report-form" onSubmit={sendReport}><h2>Denunciar vendedor</h2><label>Motivo<select name="reason" defaultValue="spam"><option value="spam">Spam</option><option value="fraud">Suspeita de golpe</option><option value="impersonation">Falsa identidade</option><option value="prohibited">Conteúdo proibido</option><option value="other">Outro</option></select></label><label>Detalhes (opcional)<textarea name="details" maxLength={500} placeholder="Descreva o problema sem incluir dados pessoais."/></label><button type="submit" className="button primary">Enviar denúncia</button></form>}
    {notice&&<p className="notice" role="status">{notice}</p>}
    <div className="seller-listings-heading"><div><span className="eyebrow">Vitrine</span><h2>Anúncios de {title}</h2></div></div>
-   {listings.length?<div className="product-grid">{listings.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:<div className="panel seller-empty"><h2>Nenhum anúncio ativo agora</h2><p>Esta vitrine continua disponível. Volte em outro momento para conferir novas ofertas.</p></div>}
+   {listings.length?<div className="product-grid">{listings.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:<div className="panel seller-empty"><h2>Nenhum anúncio ativo agora</h2><p>Esta vitrine continua disponível. Volte em outro momento para conferir novas ofertas.</p><a className="button outline" href={ROUTES.catalog}>Ver anúncios da cidade</a></div>}
   </>}
  </section>;
 }
