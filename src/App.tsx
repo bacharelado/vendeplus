@@ -119,13 +119,13 @@ export function App(){
           </aside>
         </section>
 
-        <section className="market-categories" aria-labelledby="market-categories-title">
+        {!(catalog.kind==='ready'&&catalog.listings.length===0)&&<section className="market-categories" aria-labelledby="market-categories-title">
           <div className="market-categories-heading"><h2 id="market-categories-title">Explore por categoria</h2><span>Encontre o que procura mais rápido</span></div>
           <div className="market-chip-row" role="group" aria-label="Categorias dos anúncios">
             <button type="button" className="market-chip" aria-pressed={category==='Todas'} onClick={()=>{setCategory('Todas');document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})}}><span className="market-chip-symbol">✦</span> Todos</button>
             {categories.map(item=><button type="button" key={item.name} className="market-chip" aria-pressed={category===item.name} onClick={()=>{setCategory(current=>current===item.name?'Todas':item.name);document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})}}><span className="market-chip-symbol" aria-hidden="true">{item.emoji}</span>{item.name}</button>)}
           </div>
-        </section>
+        </section>}
 
         <section id="ofertas" className="buyer-offers market-offers" aria-label="Anúncios locais">
           <div className="market-offers-heading">
