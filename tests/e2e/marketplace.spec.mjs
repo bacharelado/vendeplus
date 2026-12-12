@@ -24,7 +24,7 @@ async function seller(page,{signedIn=true,status='published'}={}){
 }
 async function fillListing(page,title='Produto para teste'){
  await page.goto('/#publicar');
- await page.getByLabel('Nome do produto ou serviço',{exact:true}).fill(title);
+ await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill(title);
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('50,00');
  await page.locator('textarea[name=description]').fill('Descrição completa usada apenas no teste automatizado.');
@@ -114,7 +114,7 @@ test('anúncios usam cartão escuro e texto legível mesmo em tela grande',async
   await expect(card).toHaveCSS('background-color','rgb(21, 23, 28)');
   await expect(card.locator('.listing-main')).toHaveCSS('color','rgb(245, 245, 247)');
   await expect(card.locator('h3')).toHaveCSS('color','rgb(245, 245, 247)');
-  await expect(card.locator('.price')).toHaveCSS('color','rgb(255, 53, 69)');
+  await expect(card.locator('.price')).toHaveCSS('color','rgb(46, 224, 111)');
   await expect(card.locator('.listing-image')).toHaveCSS('background-color','rgb(16, 18, 22)');
 });
 
@@ -143,7 +143,7 @@ test('rascunho anterior abre o formulário único com seus dados',async({page})=
  await catalog(page);await seller(page);await seedDraft(page);await page.goto('/#area');
  await page.getByRole('link',{name:'Continuar anúncio'}).click();
  await expect(page).toHaveURL(/#publicar\?rascunho=draft-test$/);
- await expect(page.getByLabel('Nome do produto ou serviço',{exact:true})).toHaveValue(oldDraft.title);
+ await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue(oldDraft.title);
  await expect(page.locator('textarea[name=description]')).toHaveValue(oldDraft.description);
  await expect(page.locator('input[name=price]')).toHaveValue('50,00');
  await expect(page.getByLabel('Condição',{exact:true})).toHaveValue('Usado');
@@ -224,7 +224,7 @@ test('preço inválido e falha de publicação preservam o formulário sem suces
  await expect(page.getByRole('alert')).toContainText('preço válido');expect(requests).toBe(0);
  await page.locator('input[name=price]').fill('50,00');await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Não foi possível publicar agora');expect(requests).toBe(1);
- await expect(page.getByLabel('Nome do produto ou serviço',{exact:true})).toHaveValue('Produto para teste');
+ await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('Produto para teste');
  await expect(page.getByText('Anúncio salvo.',{exact:false})).toHaveCount(0);
 });
 
@@ -245,8 +245,8 @@ test('depois de publicar é possível iniciar outro anúncio com formulário lim
  await expect(page.getByRole('status').filter({hasText:'Anúncio salvo.'})).toBeVisible();
  const firstRequest=backend.payload().requestId;
  await page.getByRole('button',{name:'Publicar outro anúncio',exact:true}).click();
- await expect(page.getByLabel('Nome do produto ou serviço',{exact:true})).toHaveValue('');
- await page.getByLabel('Nome do produto ou serviço',{exact:true}).fill('Segundo produto de teste');
+ await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('');
+ await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill('Segundo produto de teste');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('35,00');
  await page.locator('textarea[name=description]').fill('Descrição do segundo produto para publicar.');
@@ -331,17 +331,17 @@ test('tema escuro permanente e navegação mobile funciona',async({page},info)=>
 
 test('cadastro informa erro da API sem sucesso falso',async({page})=>{
  await catalog(page);await page.route('**/api/account/register',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:route.request().postDataJSON().whatsapp==='5592000000000'?'E-mail já utilizado. Entre na sua conta.':'Telefone não foi normalizado.'})}));
- await page.goto('/#cadastro');await page.getByLabel('Seu nome').fill('Conta de teste');await page.getByLabel('E-mail',{exact:true}).fill('teste@example.invalid');await page.getByLabel('Senha',{exact:true}).fill('Teste#26');await page.getByLabel('WhatsApp',{exact:true}).fill('+55 (92) 00000-0000');await page.getByLabel('Bairro').fill('Poranga II');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Criar minha conta',exact:true}).click();await expect(page.getByRole('alert')).toContainText('E-mail já utilizado');await expect(page.getByRole('heading',{name:'Crie sua conta.'})).toBeVisible();
+ await page.goto('/#cadastro');await page.getByLabel('Seu nome').fill('Conta de teste');await page.getByLabel('E-mail *',{exact:true}).fill('teste@example.invalid');await page.getByLabel('Senha',{exact:true}).fill('Teste#26');await page.getByLabel('WhatsApp *',{exact:true}).fill('+55 (92) 00000-0000');await page.getByLabel('Bairro').fill('Poranga II');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Criar minha conta',exact:true}).click();await expect(page.getByRole('alert')).toContainText('E-mail já utilizado');await expect(page.getByRole('heading',{name:'Crie sua conta.'})).toBeVisible();
 });
 
 test('conta entra, publica anúncio e encerra sessão',async({page})=>{
  await catalog(page);const backend=await seller(page,{signedIn:false});
  await page.goto('/#anunciar');await expect(page).toHaveURL(/#entrar$/);
- await page.getByLabel('E-mail',{exact:true}).fill(account.email);await page.getByLabel('Senha',{exact:true}).fill('Teste#26');
+ await page.getByLabel('E-mail *',{exact:true}).fill(account.email);await page.getByLabel('Senha',{exact:true}).fill('Teste#26');
  await page.getByRole('button',{name:'Entrar na minha conta',exact:true}).click();
  await expect(page).toHaveURL(/#publicar$/);
  await expect(page.getByRole('heading',{name:'Publicar anúncio.'})).toBeVisible();
- await page.getByLabel('Nome do produto ou serviço',{exact:true}).fill('Item de teste automatizado');
+ await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill('Item de teste automatizado');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');await page.locator('input[name=price]').fill('25,90');
  await page.locator('textarea[name=description]').fill('Descrição para testar o envio online.');
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
@@ -368,7 +368,7 @@ test('escolher foto não chama IA nem altera os campos',async({page})=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGOs6IliwAaYsIoOWgkAFekBbvxvoJ4AAAAASUVORK5CYII=','base64');
  await page.getByLabel('Foto do produto (opcional)').setInputFiles({name:'produto.png',mimeType:'image/png',buffer:png});
  await expect(page.getByAltText('Foto escolhida para o anúncio')).toBeVisible();
- await expect(page.getByLabel('Nome do produto ou serviço',{exact:true})).toHaveValue('Mesa anunciada manualmente');
+ await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('Mesa anunciada manualmente');
  await expect(page.locator('textarea[name=description]')).toHaveValue('Descrição completa usada apenas no teste automatizado.');
  expect(calls).toBe(0);
 });
@@ -476,7 +476,7 @@ test('area de vendedor nao carrega catalogo publico desnecessariamente',async({p
 });
 
 test('bairro e preço combinam com a busca, e limpar texto preserva o bairro',async({page})=>{
- const listings=[{...items[0],neighborhood:'Poranga I'},{...items[0],id:103,title:'Mesa mais barata',priceCents:1000,neighborhood:'Poranga I'},{...items[0],id:104,title:'Mesa de outro bairro',priceCents:500,neighborhood:'Jacarezinho'}];
+ const listings=[{...items[0],neighborhood:'Poranga I'},{...items[0],id:103,title:'Mesa mais barata',priceCents:1000,neighborhood:'Poranga I'},{...items[0],id:104,title:'Mesa de outro bairro',priceCents:500,neighborhood:'Jacarezinho'},{...items[0],id:105,title:'Mesa extra um',priceCents:600,neighborhood:'Jacarezinho'},{...items[0],id:106,title:'Mesa extra dois',priceCents:700,neighborhood:'Jacarezinho'},{...items[0],id:107,title:'Mesa extra três',priceCents:800,neighborhood:'Jacarezinho'}];
  await catalog(page,listings);await page.goto('/');
  await page.getByRole('combobox',{name:'Bairro',exact:true}).selectOption('Poranga I');
  await page.getByRole('combobox',{name:'Ordenar por',exact:true}).selectOption('menor');
@@ -499,8 +499,8 @@ test('edição salva uma vez e não reabre o formulário após atualizar a lista
   return route.fulfill({contentType:'application/json',body:'{"ok":true,"status":"published"}'});
  });
  await page.goto('/#publicar?anuncio=101');
- await expect(page.getByLabel('Nome do produto ou serviço',{exact:true})).toHaveValue('Mesa de teste');
- await page.getByLabel('Nome do produto ou serviço',{exact:true}).fill('Mesa atualizada no teste');
+ await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('Mesa de teste');
+ await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill('Mesa atualizada no teste');
  await page.getByRole('button',{name:'Salvar alterações',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Anúncio salvo.'})).toBeVisible();
  await expect(page.locator('.seller-listing-form')).toHaveCount(0);
