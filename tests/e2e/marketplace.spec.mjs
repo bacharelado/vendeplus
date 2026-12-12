@@ -260,7 +260,7 @@ test('foto inválida substituindo a anterior não envia uma imagem antiga por en
  await catalog(page);await seller(page);let uploads=0;
  await page.route('**/api/media-upload?listingId=*',route=>{uploads++;return route.fulfill({contentType:'application/json',body:'{"ok":true}'})});
  await fillListing(page);
- const input=page.getByLabel('Foto do produto (opcional)');
+ const input=page.getByLabel('Foto de capa (opcional)');
  await input.setInputFiles('tests/fixtures/product-upload.jpg');
  await expect(page.getByRole('img',{name:'Foto escolhida para o anúncio'})).toBeVisible();
  await input.setInputFiles({name:'arquivo.txt',mimeType:'text/plain',buffer:Buffer.from('arquivo inválido')});
@@ -366,7 +366,7 @@ test('escolher foto não chama IA nem altera os campos',async({page})=>{
  await page.route('**/api/photo-analyze',route=>{calls++;return route.fulfill({status:503,body:'{}'})});
  await fillListing(page,'Mesa anunciada manualmente');
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGOs6IliwAaYsIoOWgkAFekBbvxvoJ4AAAAASUVORK5CYII=','base64');
- await page.getByLabel('Foto do produto (opcional)').setInputFiles({name:'produto.png',mimeType:'image/png',buffer:png});
+ await page.getByLabel('Foto de capa (opcional)').setInputFiles({name:'produto.png',mimeType:'image/png',buffer:png});
  await expect(page.getByAltText('Foto escolhida para o anúncio')).toBeVisible();
  await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('Mesa anunciada manualmente');
  await expect(page.locator('textarea[name=description]')).toHaveValue('Descrição completa usada apenas no teste automatizado.');
@@ -530,7 +530,7 @@ test('foto pode ser reenviada após falha sem criar outro anúncio',async({page}
   uploads++;return route.fulfill({status:uploads===1?503:200,contentType:'application/json',body:uploads===1?'{"error":"Falha temporária no envio"}':'{"ok":true}'});
  });
  await fillListing(page);
- await page.getByLabel('Foto do produto (opcional)').setInputFiles({name:'produto.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGOs6IliwAaYsIoOWgkAFekBbvxvoJ4AAAAASUVORK5CYII=','base64')});
+ await page.getByLabel('Foto de capa (opcional)').setInputFiles({name:'produto.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGOs6IliwAaYsIoOWgkAFekBbvxvoJ4AAAAASUVORK5CYII=','base64')});
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
  await page.getByRole('button',{name:'Tentar enviar a foto novamente',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Foto salva no anúncio.'})).toBeVisible();
@@ -606,7 +606,7 @@ test('resposta perdida após a gravação confirma a foto pelo recibo do anúnci
  });
  await page.route('**/api/account/listings/123/photo',route=>route.fulfill({json:{photoVersion:receipt}}));
  await fillListing(page);
- await page.getByLabel('Foto do produto (opcional)').setInputFiles('tests/fixtures/product-upload.jpg');
+ await page.getByLabel('Foto de capa (opcional)').setInputFiles('tests/fixtures/product-upload.jpg');
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
  await expect(page.getByRole('status').filter({hasText:'Foto confirmada no anúncio.'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Tentar enviar a foto novamente'})).toHaveCount(0);
