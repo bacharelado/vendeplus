@@ -669,3 +669,18 @@ summary{cursor:pointer;font-weight:600;font-size:.84rem}
  .app.dark .discover-hero{padding:18px 16px 16px}
  .catalog-selects{grid-template-columns:1fr 1fr;gap:10px}
 }
+
+/* Experiencia do vendedor (12/12): mobile-first, tema verde. */
+.photo-picker-action{min-height:52px;display:grid;place-items:center;font-weight:700}
+.photo-remove{justify-self:start;min-height:48px}
+.seller-filter{min-height:44px}
+.seller-empty p{margin-bottom:16px}
+@media(max-width:760px){
+ .seller-dashboard-heading .button{min-height:52px;width:100%}
+ .seller-offer-actions .button,.seller-offer-actions .text-link{min-height:48px;flex:1 1 42%;justify-content:center}
+ .seller-search input{min-height:52px;font-size:16px}
+ .profile-settings summary{min-height:52px;display:flex;align-items:center;font-weight:700}
+ .seller-profile-actions .button{min-height:52px;width:100%}
+ .draft-actions .button{min-height:52px;flex:1}
+ .publish-actions .button{min-height:56px;font-size:.95rem}
+}
