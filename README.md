@@ -1,6 +1,6 @@
 # VENDE+ — Marketplace VENDE+ ITA
 
-Marca principal VENDE+; VENDE+ ITA identifica a operação inicial em Itacoatiara-AM. Slogan: **Compre e venda na sua cidade.** O catálogo e o cadastro ainda são limitados aos bairros Poranga I, Poranga II e Jacarezinho, até a expansão geográfica ser implementada no backend e nos formulários. Produto da APOCALYPTIC para aproximar compradores e vendedores locais. Os compradores exploram anúncios sem conta; os vendedores utilizam contas próprias e podem conversar com interessados diretamente pelo WhatsApp. **O VENDE+ não intermedeia pagamentos ou entregas.**
+Marketplace local de Itacoatiara-AM, **mobile-first**, produto da APOCALYPTIC em desenvolvimento. Marca principal VENDE+; VENDE+ ITA identifica a operação inicial em Itacoatiara. Slogan: **Compre e venda na sua cidade.** A operação cobre **todos os bairros de Itacoatiara**, com o bairro informado em texto livre pelo vendedor. O comprador explora anúncios **sem cadastro** e negocia direto no WhatsApp de quem vende; o vendedor tem conta e **perfil público próprio**, com foto de capa e vídeo (link do YouTube) nos anúncios. **O VENDE+ não intermedeia pagamentos ou entregas.**
 
 ## Identidade da marca
 
@@ -8,7 +8,7 @@ Marca principal VENDE+; VENDE+ ITA identifica a operação inicial em Itacoatiar
 - **Identidade regional inicial:** VENDE+ ITA.
 - **Apresentação pública:** Marketplace VENDE+ — Itacoatiara.
 - **Slogan:** Compre e venda na sua cidade.
-- **Importante:** apresentação regional não significa cobertura operacional de todos os bairros; validar cadastros, filtros e API antes de ampliar áreas atendidas.
+- **Cobertura:** todos os bairros de Itacoatiara-AM; o vendedor informa o bairro em texto livre no cadastro e nos anúncios.
 
 ## Versão oficial e ambientes
 
@@ -28,7 +28,7 @@ Marca principal VENDE+; VENDE+ ITA identifica a operação inicial em Itacoatiar
 | Banco | Cloudflare D1/SQL; anúncios, contas, sessões, moderação e denúncias |
 | Imagens | Cloudinary autenticado para novos uploads e compatibilidade com R2 para arquivos existentes quando configurado |
 | Negociação | Link direto para o WhatsApp do vendedor, sem checkout |
-| Qualidade | Node test, testes SQL, TypeScript/build e Playwright desktop/mobile |
+| Qualidade | Testes unitários (Node test), testes SQL, TypeScript/build e Playwright desktop/mobile, executados em CI (`.github/workflows/quality.yml` e `playwright.yml`); prévia isolada de produção |
 
 ### Principais caminhos
 
@@ -97,7 +97,7 @@ Os testes devem evitar alterações em contas/anúncios reais. Testes de integra
 
 1. Ferramenta segura de redefinição para pedidos recebidos no WhatsApp, com verificação de titularidade e auditoria; o contato já está disponível no login.
 2. Acompanhar o prazo de confirmação manual do WhatsApp dos primeiros vendedores.
-3. Termos, política de privacidade, retenção e exclusão de dados em conformidade com as exigências aplicáveis.
+3. Página de termos publicada no site (`#termos`); política de privacidade detalhada, retenção e exclusão de dados ainda em conformidade a concluir.
 4. Tratamento de denúncias, recurso de contestação, limites de abuso e autenticação forte para administração.
 5. Testes de carga, monitoramento de saúde/custos, backup e recuperação.
 6. Descoberta de anúncios em mecanismos de busca: as rotas por `#` não fornecem HTML individual indexável.
