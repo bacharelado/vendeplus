@@ -62,7 +62,7 @@ export function App(){
     fetchCatalogPage(controller.signal).then(page=>{if(!disposed){setCatalog({kind:'ready',listings:page.listings});setNextCursor(page.nextCursor)}}).catch(()=>{if(!disposed)setCatalog({kind:'unavailable',listings:[]})}).finally(()=>clearTimeout(timer));
     return ()=>{disposed=true;controller.abort();clearTimeout(timer)};
   },[refresh,route.name]);
-  useEffect(()=>{const titles:Record<string,string>={inicio:'Marketplace VENDE+ — Itacoatiara',entrar:route.recover?'Ajuda para entrar':'Entrar ou cadastrar',area:'Minha área',publicar:route.editId?'Editar anúncio':'Publicar anúncio',admin:'Administração',anuncio:'Detalhes do anúncio',vendedor:'Perfil do vendedor'};document.title=`${titles[route.name]||'Página não encontrada'} | VENDE+`},[route.name,route.editId,route.recover]);
+  useEffect(()=>{const titles:Record<string,string>={inicio:'Marketplace VENDE+ — Itacoatiara',entrar:route.recover?'Ajuda para entrar':'Entrar ou cadastrar',area:'Minha área',publicar:route.editId?'Editar anúncio':'Publicar anúncio',admin:'Administração',anuncio:'Detalhes do anúncio',vendedor:'Perfil do vendedor',termos:'Termos e privacidade'};document.title=`${titles[route.name]||'Página não encontrada'} | VENDE+`},[route.name,route.editId,route.recover]);
   useEffect(()=>{if(route.section)requestAnimationFrame(()=>document.getElementById(route.section!)?.scrollIntoView({block:'start'}))},[route.name,route.section]);
   useEffect(()=>{if(route.name==='anuncio'&&detail.kind==='ready'&&detail.id===route.id&&detail.listing){document.title=`${detail.listing.title} | VENDE+`}},[route.name,route.id,detail]);
   const reset=()=>{setQuery('');setCategory('Todas');setNeighborhood('Todos');setSortOrder('recentes')};
@@ -93,10 +93,9 @@ export function App(){
     setDialog({title:copied?'Link copiado':'Compartilhar anúncio',content:<><p>{copied?'Envie o endereço para quem pode se interessar.':'Selecione o endereço abaixo para copiar e enviar.'}</p><label className="share-label">Link do anúncio<input readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label></>});
   };
   useEffect(()=>{const reload=()=>{if(document.visibilityState==='visible'&&['inicio','anuncio'].includes(route.name))setRefresh(value=>value+1)};document.addEventListener('visibilitychange',reload);return ()=>document.removeEventListener('visibilitychange',reload)},[route.name]);
-  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>A vitrine está começando a ganhar vida. Publique o primeiro anúncio e ajude outras pessoas da cidade a encontrar o que precisam.</p><a className="button primary" href={ROUTES.publish}>Quero ser um dos primeiros</a></Empty>;
+  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>A vitrine está começando a ganhar vida. Publique o primeiro anúncio e ajude outras pessoas da cidade a encontrar o que precisam.</p><a className="button primary" href={ROUTES.publish}>Quero ser um dos primeiros</a><button type="button" className="button outline" onClick={()=>document.getElementById('como-comprar')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver como funciona</button></Empty>;
   return <div className="app dark">
     <a href="#conteudo" className="skip-link" onClick={e=>{e.preventDefault();mainRef.current?.focus()}}>Pular para o conteúdo</a>
-    <div className="location-strip"><div className="container"><span><Icon name="pin"/>VENDE+ ITA · Itacoatiara, Amazonas</span></div></div>
     <header className="topbar buyer-header"><div className="container header-row"><a className="brand" href={ROUTES.home} aria-label="VENDE+ ITA — início">VENDE<span>+</span><small className="brand-region">ITA</small></a><nav aria-label="Menu principal"><a href={ROUTES.home} onClick={e=>{e.preventDefault();browse()}} aria-current={route.name==='inicio'?'page':undefined}>Ver anúncios</a><a href={ROUTES.account} aria-current={route.name==='area'?'page':undefined}>Minha área</a></nav><a href={ROUTES.publish} className="button primary seller-cta"><Icon name="plus"/>Anunciar</a></div></header>
     <main ref={mainRef} id="conteudo" tabIndex={-1} className="container main">
       {notice&&<div className="notice" role="status">{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Fechar aviso"><Icon name="close"/></button></div>}
@@ -105,10 +104,10 @@ export function App(){
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
             <h1>Sua próxima compra começa<span> perto de você.</span></h1>
-            {isLaunch?<p>Estamos abrindo a vitrine para todos os bairros de Itacoatiara. Ainda não há ofertas publicadas — seja um dos primeiros a anunciar.</p>:<p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>}
+            {isLaunch?<p>Anúncios de todos os bairros de Itacoatiara, com negociação direta pelo WhatsApp de quem vende.</p>:<p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>}
             <label className="simple-market-search discover-search">
               <Icon name="search"/>
-              <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>setQuery(e.target.value)} autoComplete="off"/>
+              <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())setCategory('Todas')}} autoComplete="off"/>
               {query&&<button type="button" aria-label="Limpar busca" title="Limpar busca" onClick={()=>setQuery('')}><Icon name="close"/></button>}
             </label>
           </div>
@@ -130,7 +129,7 @@ export function App(){
 
         <section id="ofertas" className="buyer-offers market-offers" aria-label="Anúncios locais">
           <div className="market-offers-heading">
-            <div><span className="market-section-kicker">OPORTUNIDADES PERTO DE VOCÊ</span><h2>O que estão anunciando por aqui</h2>{isLaunch?<p>A vitrine está abrindo — ainda não há anúncios publicados.</p>:<p>Produtos e serviços publicados por vendedores locais.</p>}</div>
+            <div><span className="market-section-kicker">OPORTUNIDADES PERTO DE VOCÊ</span><h2>O que estão anunciando por aqui</h2>{!isLaunch&&<p>Produtos e serviços publicados por vendedores locais.</p>}</div>
             <div className="market-offers-tools">
               {catalog.kind==='ready'&&filtered.length>0&&<span className="simple-market-count" role="status" aria-live="polite">{filtered.length} {filtered.length===1?'anúncio':'anúncios'}</span>}
               {(browsing||sortOrder!=='recentes')&&<button type="button" className="market-reset" onClick={reset}>Ver tudo <Icon name="close"/></button>}
@@ -138,10 +137,10 @@ export function App(){
           </div>
           <div className="catalog-controls">
             <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas de Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
-            <div className="catalog-selects">
+            {catalog.listings.length>=6&&<div className="catalog-selects">
               <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option>{neighborhoodFilterOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
               <label><span>Ordenar por</span><select value={sortOrder} onChange={e=>setSortOrder(e.target.value as 'recentes'|'menor'|'maior')}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></label>
-            </div>
+            </div>}
           </div>
           {nextCursor&&<p className="catalog-page-hint">A busca e a ordenação consideram os {catalog.listings.length} anúncios carregados. Use “Ver mais anúncios” para ampliar os resultados.</p>}
           <div className={sparse?'market-showcase market-showcase--sparse'+(filtered.length===1?' market-showcase--single':''):'market-showcase'}>
@@ -176,9 +175,23 @@ export function App(){
       {route.recover&&<AccountSupport/>}
       {!route.recover&&['entrar','area','publicar'].includes(route.name)&&<SellerArea key={route.name+':'+(route.draftId||route.editId||(route.register?'cadastro':''))} view={route.name as 'entrar'|'area'|'publicar'} draftId={route.draftId} editId={route.editId}/>}
       {route.name==='admin'&&<SellerArea admin/>}
+      {route.name==='termos'&&<section className="terms-page" aria-labelledby="terms-title">
+        <span className="eyebrow">VENDE+ ITA · Itacoatiara</span>
+        <h1 id="terms-title">Termos e privacidade</h1>
+        <p>O VENDE+ é uma vitrine comunitária de Itacoatiara: moradores e lojas publicam anúncios e a negociação acontece diretamente entre comprador e vendedor, pelo WhatsApp de quem anuncia.</p>
+        <h2>O que o VENDE+ não faz</h2>
+        <p>O VENDE+ não vende produtos, não recebe pagamentos e não faz entregas. Preço, pagamento e entrega são combinados diretamente entre as partes. Confira o produto e combine as condições antes de pagar.</p>
+        <h2>Dados exibidos nos anúncios</h2>
+        <p>Ao criar a conta e publicar, o vendedor autoriza a exibição do nome, do bairro e do WhatsApp nos seus anúncios, para que interessados possam entrar em contato. Quem compra não precisa de conta para ver os anúncios.</p>
+        <h2>Responsabilidade de quem anuncia</h2>
+        <p>Quem anuncia é responsável pelas informações do anúncio e pelo cumprimento do que foi combinado com o comprador. Anúncios podem ser removidos se descumprirem estas regras ou a lei.</p>
+        <h2>Segurança</h2>
+        <p>Desconfie de preços muito abaixo do mercado, não pague adiantado para desconhecidos e prefira combinar a entrega em local público e movimentado.</p>
+        <a href={ROUTES.home} className="button outline">Voltar ao início</a>
+      </section>}
       {route.name==='indisponivel'&&<Empty title="Página não encontrada" icon="search"><p>Continue explorando as oportunidades locais.</p><a href={ROUTES.home} className="button primary">Voltar ao início</a></Empty>}
     </main>
-    <footer className="footer"><div className="container footer-grid"><div><a className="brand" href={ROUTES.home}>VENDE<span>+</span></a><p>Compre e venda na sua cidade.<br/>Marketplace VENDE+ ITA.</p><span className="footer-location"><Icon name="pin"/>Itacoatiara, Amazonas</span></div><div><h2>VENDE+ ITA</h2><a href={ROUTES.catalog}>Ver anúncios</a><a href={ROUTES.account}>Minha área</a><p>Um produto APOCALYPTIC.</p></div><div className="footer-contact"><h2>Acompanhe o criador</h2><p>Siga o Helio no Instagram e acompanhe o VENDE+.</p><div className="footer-socials" aria-label="Redes sociais do criador"><a className="footer-social" href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer" aria-label="Instagram pessoal de Helio"><Icon name="instagram"/><span>Instagram</span></a></div></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} VENDE+ · APOCALYPTIC</span><span>Compre e venda na sua cidade. Negocie com atenção.</span></div></footer>
+    <footer className="footer"><div className="container footer-grid"><div><a className="brand" href={ROUTES.home}>VENDE<span>+</span></a><p>Compre e venda na sua cidade.</p><span className="footer-location"><Icon name="pin"/>Itacoatiara, Amazonas</span></div><div><h2>VENDE+ ITA</h2><a href={ROUTES.catalog}>Ver anúncios</a><a href={ROUTES.account}>Minha área</a><a href={ROUTES.terms}>Termos e privacidade</a><p>Um produto APOCALYPTIC.</p></div><div className="footer-contact"><h2>Acompanhe o criador</h2><p>Siga o Helio no Instagram e acompanhe o VENDE+.</p><div className="footer-socials" aria-label="Redes sociais do criador"><a className="footer-social" href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer" aria-label="Instagram pessoal de Helio"><Icon name="instagram"/><span>Instagram</span></a></div></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} VENDE+ · APOCALYPTIC</span><span>Compre e venda na sua cidade. Negocie com atenção.</span></div></footer>
     <nav className="mobile-bottom" aria-label="Atalhos para celular">{MOBILE_NAV.map(({id,label,icon,href})=><a key={id} href={href} aria-current={route.name===id?'page':undefined}><Icon name={icon}/>{label}</a>)}</nav>
     {dialog&&<Modal title={dialog.title} onClose={()=>setDialog(null)}>{dialog.content}</Modal>}
   </div>;
