@@ -196,7 +196,7 @@ export function App(){
         <h2>Seus direitos (LGPD)</h2>
         <p>Você pode pedir acesso, correção e exclusão dos seus dados. A exclusão você faz direto na sua área de vendedor, em “Excluir minha conta”, confirmando com sua senha — é exclusão de verdade, não desativação. Para qualquer outro pedido sobre seus dados, fale com a gente pelo canal de suporte abaixo.</p>
         <h2>Contato sobre privacidade</h2>
-        <p>Dúvida ou pedido sobre seus dados: fale com o Helio pelo Instagram <a href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer">@ceohelio</a>, que é o canal oficial do VENDE+ nesta fase.</p>
+        <p>Dúvida ou pedido sobre seus dados (acesso, correção ou exclusão): escreva para o e-mail de privacidade <a href="mailto:heliolima2021@hotmail.com">heliolima2021@hotmail.com</a> ou fale com o Helio pelo Instagram <a href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer">@ceohelio</a>. São os canais oficiais do VENDE+ nesta fase.</p>
         <h2>Responsabilidade de quem anuncia</h2>
         <p>Quem anuncia é responsável pelas informações do anúncio e pelo cumprimento do que foi combinado com o comprador. Anúncios podem ser removidos se descumprirem estas regras ou a lei.</p>
         <h2>Segurança</h2>
