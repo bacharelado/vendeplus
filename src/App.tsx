@@ -181,8 +181,22 @@ export function App(){
         <p>O VENDE+ é uma vitrine comunitária de Itacoatiara: moradores e lojas publicam anúncios e a negociação acontece diretamente entre comprador e vendedor, pelo WhatsApp de quem anuncia.</p>
         <h2>O que o VENDE+ não faz</h2>
         <p>O VENDE+ não vende produtos, não recebe pagamentos e não faz entregas. Preço, pagamento e entrega são combinados diretamente entre as partes. Confira o produto e combine as condições antes de pagar.</p>
-        <h2>Dados exibidos nos anúncios</h2>
-        <p>Ao criar a conta e publicar, o vendedor autoriza a exibição do nome, do bairro e do WhatsApp nos seus anúncios, para que interessados possam entrar em contato. Quem compra não precisa de conta para ver os anúncios.</p>
+        <h2>Privacidade: seus dados, suas regras</h2>
+        <p>A gente só pede o necessário. Sem CPF, sem cartão, sem pagamento dentro do site. Quem compra não precisa de conta e não deixa dado nenhum aqui.</p>
+        <h2>O que coletamos de quem vende</h2>
+        <p>Nome, e-mail, bairro e WhatsApp no cadastro; anúncios que você publica (título, descrição, preço, categoria e foto de capa); e, se você preencher, seu perfil público (bio, @nome, nome da loja). A senha nunca é guardada em texto: guardamos só uma versão protegida dela (hash), que nem a equipe consegue ler.</p>
+        <h2>Para quê</h2>
+        <p>Para você publicar e gerenciar seus anúncios, para compradores entrarem em contato e para manter o site seguro (moderação e prevenção de abuso). Não vendemos seus dados e não usamos para propaganda de terceiros.</p>
+        <h2>Seu WhatsApp</h2>
+        <p>Seu WhatsApp só aparece nos seus anúncios publicados porque você autorizou no cadastro, para o cliente te chamar direto. Qualquer visitante pode ver esse número no anúncio aprovado — por isso, desconfie de mensagens estranhas e nunca passe código de confirmação para ninguém.</p>
+        <h2>Onde os dados ficam</h2>
+        <p>Conta e anúncios ficam no banco de dados Cloudflare D1; as fotos dos anúncios ficam no Cloudinary. Vídeo de anúncio é só o link do YouTube que você informar.</p>
+        <h2>Por quanto tempo</h2>
+        <p>Enquanto sua conta existir. Se você excluir a conta, apagamos conta, sessões, perfil, anúncios e fotos. Registros mínimos de segurança e moderação ligados à sua conta também são apagados ou anonimizados. Cópias de segurança da infraestrutura expiram no ciclo normal do provedor.</p>
+        <h2>Seus direitos (LGPD)</h2>
+        <p>Você pode pedir acesso, correção e exclusão dos seus dados. A exclusão você faz direto na sua área de vendedor, em “Excluir minha conta”, confirmando com sua senha — é exclusão de verdade, não desativação. Para qualquer outro pedido sobre seus dados, fale com a gente pelo canal de suporte abaixo.</p>
+        <h2>Contato sobre privacidade</h2>
+        <p>Dúvida ou pedido sobre seus dados: fale com o Helio pelo Instagram <a href="https://www.instagram.com/ceohelio" target="_blank" rel="noopener noreferrer">@ceohelio</a>, que é o canal oficial do VENDE+ nesta fase.</p>
         <h2>Responsabilidade de quem anuncia</h2>
         <p>Quem anuncia é responsável pelas informações do anúncio e pelo cumprimento do que foi combinado com o comprador. Anúncios podem ser removidos se descumprirem estas regras ou a lei.</p>
         <h2>Segurança</h2>

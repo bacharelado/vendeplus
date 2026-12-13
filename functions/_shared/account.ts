@@ -179,6 +179,36 @@ export async function handleAccount(context:Context){
     ]);
     return reply({ok:true});
   }
+  if(path==='/delete-account'&&request.method==='POST'){
+   // Exclusão de verdade (LGPD): exige senha, apaga conta e vínculos. Nada de desativar fingindo apagar.
+   if(account.role==='admin')throw new Failure('Conta de administração não pode ser excluída por aqui. Fale com o suporte.',409);
+   const password=typeof data.password==='string'?data.password:'';
+   if(password.length<8||password.length>128)throw new Failure('Senha incorreta.',401);
+   await rate(db,'delete-account:'+account.id,5);
+   const row=await db.prepare('SELECT password_hash FROM marketplace_accounts WHERE id=?').bind(account.id).first();
+   if(!row||!await passwordMatches(password,String(row.password_hash)))throw new Failure('Senha incorreta.',401);
+   const photos=(await db.prepare('SELECT id,image_url AS image FROM marketplace_listings WHERE seller_id=? AND image_url IS NOT NULL').bind(account.id).all()).results;
+   const profile=await db.prepare('SELECT avatar_url AS avatar,cover_url AS cover FROM marketplace_seller_profiles WHERE seller_id=?').bind(account.id).first();
+   const resetTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='marketplace_password_resets'").first();
+   await db.batch([
+    db.prepare('DELETE FROM marketplace_reports WHERE listing_id IN (SELECT id FROM marketplace_listings WHERE seller_id=?)').bind(account.id),
+    db.prepare('DELETE FROM marketplace_seller_reports WHERE seller_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_moderation_log WHERE listing_id IN (SELECT id FROM marketplace_listings WHERE seller_id=?)').bind(account.id),
+    db.prepare('DELETE FROM marketplace_seller_reviews WHERE seller_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_listing_events WHERE seller_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_listing_details WHERE seller_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_listings WHERE seller_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_seller_profiles WHERE seller_id=?').bind(account.id),
+    ...(resetTable?[db.prepare('DELETE FROM marketplace_password_resets WHERE account_id=?').bind(account.id)]:[]),
+    db.prepare('DELETE FROM marketplace_sessions WHERE account_id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_accounts WHERE id=?').bind(account.id),
+    db.prepare('DELETE FROM marketplace_sellers WHERE id=?').bind(account.id)
+   ]);
+   let photoWarning='';
+   for(const photo of photos){try{await removeListingPhoto(db,env,photo.image,new URL(request.url).origin,Number(photo.id))}catch{console.error('VENDEPLUS_PHOTO_CLEANUP_PENDING',{listingId:photo.id});photoWarning=' Conta excluída. A limpeza de alguma foto ficou pendente e será concluída pela equipe.'}}
+   for(const image of [profile?.avatar,profile?.cover]){if(image){try{await removeListingPhoto(db,env,image,new URL(request.url).origin,0)}catch{photoWarning=' Conta excluída. A limpeza de alguma foto ficou pendente e será concluída pela equipe.'}}}
+   return reply({ok:true,...(photoWarning?{warning:photoWarning.trim()}:{})},200,{'Set-Cookie':cookie('',0)});
+  }
   if(path==='/admin/sellers'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id ORDER BY a.created_at DESC LIMIT 200").all();
