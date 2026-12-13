@@ -263,3 +263,25 @@ test('VP-001/VP-002: corrida após leitura desatualizada retorna 409 e não cria
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details d LEFT JOIN marketplace_listings l ON l.id=d.listing_id WHERE l.id IS NULL").get().total,0);
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events e LEFT JOIN marketplace_listings l ON l.id=e.listing_id WHERE l.id IS NULL").get().total,0);
 });
+
+test('exclusão de conta exige senha e apaga conta, sessões, perfil e anúncios de verdade',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration()),other=await h.request('register','POST',registration('fica@example.invalid'));
+ assert.equal((await h.request('listings','POST',offer(),owner.cookie)).status,201);
+ assert.equal((await h.request('profile','PATCH',{name:'Conta de teste',bio:'bio',slug:'conta-teste',sellerType:'person',businessName:''},owner.cookie)).status,200);
+ assert.equal((await h.request('delete-account','POST',{password:'senha errada longa'},owner.cookie)).status,401);
+ assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_accounts').get().n,2);
+ const deleted=await h.request('delete-account','POST',{password:registration().password},owner.cookie);
+ assert.equal(deleted.status,200);assert.match(deleted.cookie,/Max-Age=0/);
+ for(const table of ['marketplace_accounts','marketplace_sellers','marketplace_sessions','marketplace_listings','marketplace_seller_profiles','marketplace_listing_details','marketplace_listing_events'])
+  assert.equal(h.sqlite.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${table==='marketplace_accounts'||table==='marketplace_sellers'?'id':table==='marketplace_sessions'?'account_id':'seller_id'}=?`).get(owner.body.account.id).n,0,table);
+ assert.equal((await h.request('listings','GET',undefined,owner.cookie)).status,401);
+ assert.equal((await h.request('login','POST',registration())).status,401);
+ assert.equal((await h.request('listings','GET',undefined,other.cookie)).status,200);
+});
+test('exclusão sem sessão é recusada e admin não se exclui pela área do vendedor',async()=>{
+ const h=harness(),admin=await h.request('register','POST',registration('admin2@example.invalid'));
+ assert.equal((await h.request('delete-account','POST',{password:registration().password})).status,401);
+ h.sqlite.exec("UPDATE marketplace_accounts SET role='admin'");
+ assert.equal((await h.request('delete-account','POST',{password:registration().password},admin.cookie)).status,409);
+ assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_accounts').get().n,1);
+});
