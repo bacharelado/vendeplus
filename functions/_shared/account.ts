@@ -38,6 +38,8 @@ async function rate(db:Database,key:string,limit:number){
  await db.prepare('DELETE FROM marketplace_rate_limits WHERE expires_at < ?').bind(now).run();
 }
 const accountFields='a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified';
+// A vitrine só pode receber anúncios de vendedores aprovados e com WhatsApp verificado.
+function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.contactVerified)===1}
 export async function session(db:Database,request:Request){
  const token=tokenFrom(request);if(!token)return null;
  return db.prepare(`SELECT ${accountFields} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
@@ -105,7 +107,7 @@ export async function handleAccount(context:Context){
    await rate(db,`listing:${account.id}`,10);
    const count=await db.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").bind(account.id).first();if(Number(count?.total)>=50)throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);
    const id=Number.parseInt(randomBytes(6).toString('hex'),16);
-   const status=videoId||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published';
+   const status=!sellerCanPublish(account)||videoId||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published';
    const results=await db.batch([
     db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,video_id,status) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values,videoId,status,account.id),
     db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,validNeighborhood(data.neighborhood),requestId,account.id,id,account.id),
@@ -143,7 +145,7 @@ export async function handleAccount(context:Context){
     const values=listingData(data),videoId=data.videoUrl===undefined?(typeof current.videoId==='string'?current.videoId:null):listingVideo(data);
     // Editing cannot reopen a sold/paused listing or bypass an existing review.
     const status=['sold','paused'].includes(String(current.status))?String(current.status):
-     (['pending','rejected'].includes(String(current.status))||(videoId!==current.videoId&&!!videoId)||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published');
+     (['pending','rejected'].includes(String(current.status))||!sellerCanPublish(account)||(videoId!==current.videoId&&!!videoId)||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published');
     // A concurrent removal/moderation decision must not be undone by a stale edit.
     const results=await db.batch([
      db.prepare('UPDATE marketplace_listings SET title=?,description=?,price_cents=?,category=?,condition=?,fulfillment=?,video_id=?,status=? WHERE id=? AND seller_id=? AND status=?').bind(...values,videoId,status,id,account.id,current.status),
@@ -157,7 +159,7 @@ export async function handleAccount(context:Context){
    if(data.status==='published'&&current.status!=='paused')throw new Failure('Somente anúncios pausados podem ser reativados.',409);
    if(data.status==='paused'&&current.status!=='published')throw new Failure('Somente anúncios publicados podem ser pausados.',409);
    if(data.status==='sold'&&!['published','paused'].includes(String(current.status)))throw new Failure('O anúncio não pode ser marcado como vendido.',409);
-   const status=data.status==='published'&&(!!current.videoId||moderateOffer(String(current.title),String(current.description))==='review')?'pending':String(data.status);
+   const status=data.status==='published'&&(!sellerCanPublish(account)||!!current.videoId||moderateOffer(String(current.title),String(current.description))==='review')?'pending':String(data.status);
    const result=await db.prepare('UPDATE marketplace_listings SET status=? WHERE id=? AND seller_id=? AND status=? AND title=? AND description=?').bind(status,id,account.id,current.status,current.title,current.description).run();if(!result.meta.changes)throw new Failure('O anúncio mudou. Atualize.',409);
    await db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,account.id,status).run();
    if(status==='removed')return reply({ok:true,status,...await cleanupRemovedPhoto(id)});
