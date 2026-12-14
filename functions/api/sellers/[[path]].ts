@@ -24,7 +24,7 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
     (s.profile_contact=1 AND s.verified_whatsapp=s.whatsapp) AS canContact
     FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id
     LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id
-    WHERE (s.id=? OR lower(p.slug)=?) AND s.status!='suspended' LIMIT 1`).bind(key,key).first();
+    WHERE (s.id=? OR lower(p.slug)=?) AND s.status='approved' AND s.verified_whatsapp=s.whatsapp LIMIT 1`).bind(key,key).first();
   if(!seller)return json({error:'Perfil indisponível'},404);
 
   if(input){
@@ -37,7 +37,7 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
     s.display_name AS seller,s.id AS sellerId,d.neighborhood,(s.verified_whatsapp=s.whatsapp) AS canContact,'PUBLICADO' AS status
     FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id
     LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id
-    WHERE l.seller_id=? AND l.status='published' AND s.status!='suspended'
+    WHERE l.seller_id=? AND l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp
     ORDER BY l.created_at DESC, l.id DESC`).bind(seller.id).all();
   return json({seller:{...seller,canContact:!!seller.canContact,activeListings:listings.results.length},listings:listings.results.map(row=>({...row,canContact:!!row.canContact}))});
  }catch(error){return error instanceof RequestFailure?json({error:error.message},error.status):json({error:'Perfil indisponível'},503)}

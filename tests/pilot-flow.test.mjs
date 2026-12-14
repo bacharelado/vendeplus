@@ -36,7 +36,7 @@ function fixture(t){
 test('somente o número comprovado abre contato no anúncio e a vitrine vazia exige autorização própria',async t=>{
  const h=fixture(t),link='/api/contact?seller='+h.seller.id,listing='/api/contact?listing=1';
  const publicProfile=async()=>(await h.call(showcase,'/api/sellers/'+h.seller.id)).json();
- assert.equal((await publicProfile()).seller.canContact,false);
+ assert.equal((await h.call(showcase,'/api/sellers/'+h.seller.id)).status,404);
  assert.equal((await h.call(contact,link)).status,404);
  h.offer();
  assert.equal((await h.call(contact,listing)).status,404);
@@ -82,7 +82,7 @@ test('troca de número invalida código e prova anteriores e reativar respeita a
 });
 
 test('fila combina IDs das duas tabelas e arquiva ou suspende com decisão única e histórica',async t=>{
- const h=fixture(t);h.offer();
+ const h=fixture(t);h.offer();assert.equal((await h.verify()).status,200);
  const send=(handler,path,data)=>h.call(handler,path,{method:'POST',data});
  assert.equal((await send(showcase,'/api/sellers/'+h.seller.id+'/report',{reason:'impersonation'})).status,201);
  assert.equal((await send(reportListing,'/api/reports',{listingId:1,reason:'spam'})).status,201);
@@ -102,7 +102,7 @@ test('fila combina IDs das duas tabelas e arquiva ou suspende com decisão únic
 });
 
 test('denúncia de perfil valida origem, corpo e limite diário e diferencia duplicata de falha no D1',async t=>{
- const h=fixture(t),url='/api/sellers/'+h.seller.id+'/report';
+ const h=fixture(t),url='/api/sellers/'+h.seller.id+'/report';assert.equal((await h.verify()).status,200);
  const post=(extra={})=>h.call(showcase,url,{method:'POST',data:{reason:'fraud'},...extra});
  assert.equal((await post({headers:{Origin:'https://outra.invalid'}})).status,403);
  assert.equal((await post({raw:'x'.repeat(2100)})).status,413);

@@ -13,8 +13,8 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
   try{
     const contact=listing!==null?
       await db.prepare(`SELECT s.whatsapp,l.title FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id
-        WHERE l.id=? AND l.status='published' AND s.status!='suspended' AND s.verified_whatsapp=s.whatsapp`).bind(Number(listing)).first():
-      await db.prepare(`SELECT whatsapp FROM marketplace_sellers WHERE id=? AND status!='suspended' AND profile_contact=1
+        WHERE l.id=? AND l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp`).bind(Number(listing)).first():
+      await db.prepare(`SELECT whatsapp FROM marketplace_sellers WHERE id=? AND status='approved' AND profile_contact=1
         AND verified_whatsapp=whatsapp`).bind(seller).first();
     if(typeof contact?.whatsapp!=='string'||!/^55\d{10,11}$/.test(contact.whatsapp))
       return fail('Este contato está indisponível. Volte à vitrine para ver as ofertas atuais.',404);

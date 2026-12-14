@@ -10,6 +10,7 @@ function harness(){
 }
 const registration=(email='owner@example.invalid')=>({name:'Conta de teste',email,password:'Senha longa para teste 2026!',whatsapp:'5592000000000',neighborhood:'Poranga II',acceptContact:true,role:'admin',status:'approved'});
 const offer=(requestId=crypto.randomUUID())=>({requestId,title:'Item privado de teste',description:'Item para testar a revisão e as permissões.',priceCents:5000,category:'Casa',condition:'Usado',fulfillment:'Retirada combinada',neighborhood:'Poranga II',status:'published',seller_id:'other'});
+function approveSeller(h,id){h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(id)}
 
 test('senha usa salt individual e scrypt; senha errada é recusada',async()=>{const a=await passwordHash('Senha de teste longa');const b=await passwordHash('Senha de teste longa');assert.notEqual(a,b);assert(await passwordMatches('Senha de teste longa',a));assert.equal(await passwordMatches('outra senha de teste',a),false)});
 test('cadastro real persiste, não permite escalar privilégios e cookie é protegido',async()=>{
@@ -30,7 +31,7 @@ test('CSRF, formato e corpo excessivo são bloqueados antes de gravar',async()=>
 });
 test('envio exige sessão, publica automaticamente, é idempotente e isola vendedores',async()=>{
  const h=harness();assert.equal((await h.request('listings','POST',offer())).status,401);
- const owner=await h.request('register','POST',registration()),other=await h.request('register','POST',registration('other@example.invalid')),data=offer();
+ const owner=await h.request('register','POST',registration()),other=await h.request('register','POST',registration('other@example.invalid')),data=offer();approveSeller(h,owner.body.account.id);
  const created=await h.request('listings','POST',data,owner.cookie);assert.equal(created.status,201);assert.equal(created.body.status,'published');const repeated=await h.request('listings','POST',data,owner.cookie);assert.equal(repeated.body.id,created.body.id);
  assert.equal((await h.request('listings','GET',undefined,owner.cookie)).body.listings.length,1);assert.equal((await h.request('listings','GET',undefined,other.cookie)).body.listings.length,0);assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
  assert.equal((await h.request('listings/'+created.body.id,'PATCH',{status:'removed'},other.cookie)).status,404);assert.equal((await h.request('listings/'+created.body.id,'PATCH',{status:'published'},owner.cookie)).status,409);
@@ -84,7 +85,7 @@ test('API normaliza telefone formatado e rejeita texto inválido',async()=>{
 });
 
 test('edição exige propriedade, altera dados e preserva publicação legítima',async()=>{
- const h=harness(),a=await h.request('register','POST',registration()),b=await h.request('register','POST',registration('else@example.invalid'));
+ const h=harness(),a=await h.request('register','POST',registration()),b=await h.request('register','POST',registration('else@example.invalid'));approveSeller(h,a.body.account.id);
  const created=await h.request('listings','POST',offer(),a.cookie),id=created.body.id;
  const changed={...offer(),action:'edit',title:'Oferta revisada legitimamente',description:'Descrição atualizada pelo anunciante.'};
  assert.equal((await h.request('listings/'+id,'PATCH',changed,b.cookie)).status,404);
@@ -106,7 +107,7 @@ test('perfil do vendedor pode ser atualizado sem elevar permissões',async()=>{
 });
 
 test('admin pode retirar anúncios e suspender contas, mas vendedor comum não',async()=>{
- const h=harness(),admin=await h.request('register','POST',registration('leader@example.invalid')),owner=await h.request('register','POST',registration('seller@example.invalid'));
+ const h=harness(),admin=await h.request('register','POST',registration('leader@example.invalid')),owner=await h.request('register','POST',registration('seller@example.invalid'));approveSeller(h,owner.body.account.id);
  const created=await h.request('listings','POST',offer(),owner.cookie);assert.equal(created.status,201);
  h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
  assert.equal((await h.request('admin/listings','GET',undefined,owner.cookie)).status,403);
@@ -153,7 +154,7 @@ test('anúncio reprovado permite correção para nova análise ou remoção some
 });
 
 test('editar anúncio vendido preserva o encerramento mesmo com conteúdo sinalizado',async()=>{
- const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin@example.invalid'));
+ const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin@example.invalid'));approveSeller(h,owner.body.account.id);
  h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
  const created=await h.request('listings','POST',offer(),owner.cookie),id=created.body.id;
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'sold'},owner.cookie)).status,200);
@@ -167,12 +168,13 @@ test('editar anúncio vendido preserva o encerramento mesmo com conteúdo sinali
 });
 
 test('pausa é preservada na edição e reativação sinalizada aguarda revisão do administrador',async()=>{
- const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin@example.invalid'));
+ const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin@example.invalid'));approveSeller(h,owner.body.account.id);
  h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
  const created=await h.request('listings','POST',offer(),owner.cookie),id=created.body.id;
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'paused'},owner.cookie)).status,200);
  const edited=await h.request('listings/'+id,'PATCH',{...offer(),action:'edit',title:'Documentos falsos para revisão'},owner.cookie);
  assert.equal(edited.status,200);assert.equal(edited.body.status,'paused');
+ h.sqlite.prepare("UPDATE marketplace_sellers SET verified_whatsapp=NULL,status='pending' WHERE id=?").run(owner.body.account.id);
  const resumed=await h.request('listings/'+id,'PATCH',{status:'published'},owner.cookie);
  assert.equal(resumed.status,200);assert.equal(resumed.body.status,'pending');
  const corrected=await h.request('listings/'+id,'PATCH',{...offer(),action:'edit'},owner.cookie);
@@ -262,6 +264,37 @@ test('VP-001/VP-002: corrida após leitura desatualizada retorna 409 e não cria
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events").get().total,50);
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_details d LEFT JOIN marketplace_listings l ON l.id=d.listing_id WHERE l.id IS NULL").get().total,0);
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events e LEFT JOIN marketplace_listings l ON l.id=e.listing_id WHERE l.id IS NULL").get().total,0);
+});
+
+test('A1: criação, edição e reativação exigem vendedor aprovado e WhatsApp verificado; catálogo oculta anúncios inelegíveis',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ // Cadastro recém-criado: vendedor pendente e contato ainda não verificado.
+ const pending=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(pending.status,201);assert.equal(pending.body.status,'pending');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+ // Aprovação sem verificação do WhatsApp não libera publicação.
+ h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved' WHERE id=?").run(owner.body.account.id);
+ const unverified=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(unverified.status,201);assert.equal(unverified.body.status,'pending');
+ // Só vendedor aprovado e com contato verificado pode publicar.
+ approveSeller(h,owner.body.account.id);
+ const published=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(published.status,201);assert.equal(published.body.status,'published');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+ // Se a verificação for perdida, o catálogo deixa de exibir anúncios antigos.
+ h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+ const edited=await h.request('listings/'+published.body.id,'PATCH',{...offer(),action:'edit',title:'Oferta editada sem verificação'},owner.cookie);
+ assert.equal(edited.status,200);assert.equal(edited.body.status,'pending');
+ // A reativação de anúncio pausado também não pode contornar a exigência.
+ approveSeller(h,owner.body.account.id);
+ const second=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(second.body.status,'published');
+ assert.equal((await h.request('listings/'+second.body.id,'PATCH',{status:'paused'},owner.cookie)).status,200);
+ h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ const resumed=await h.request('listings/'+second.body.id,'PATCH',{status:'published'},owner.cookie);
+ assert.equal(resumed.status,200);assert.equal(resumed.body.status,'pending');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
 });
 
 test('exclusão de conta exige senha e apaga conta, sessões, perfil e anúncios de verdade',async()=>{
