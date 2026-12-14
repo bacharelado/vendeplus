@@ -612,3 +612,15 @@ test('resposta perdida após a gravação confirma a foto pelo recibo do anúnci
  await expect(page.getByRole('button',{name:'Tentar enviar a foto novamente'})).toHaveCount(0);
  expect(receipt).toMatch(/^[a-f0-9-]{36}$/);expect(uploads).toBe(1);
 });
+
+test('rodapé informa a licença do software e oferece acesso ao código-fonte',async({page})=>{
+  await catalog(page);
+  await page.goto('/');
+  const source=page.locator('footer a[href="https://github.com/bacharelado/vendeplus"]');
+  const license=page.locator('footer a[href="https://github.com/bacharelado/vendeplus/blob/main/LICENSE"]');
+  await expect(source).toHaveText('Código-fonte');
+  await expect(source).toHaveAttribute('target','_blank');
+  await expect(source).toHaveAttribute('rel','noopener noreferrer');
+  await expect(license).toHaveText('Licença AGPL-3.0');
+  await expect(page.locator('footer')).toContainText('Software sob AGPL-3.0-only, sem garantia.');
+});

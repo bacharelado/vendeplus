@@ -9,6 +9,8 @@ O [README principal](../README.md) descreve a arquitetura e os comandos do proje
 - [Recuperação de senha](RECUPERACAO-DE-SENHA.md): configuração e entrega por e-mail.
 - [Operação do piloto](OPERACAO-PILOTO.md): planejamento operacional.
 - [Decisões](DECISOES.md): decisões do fundador e sua evolução.
+- [Licenças de terceiros](LICENCAS-TERCEIROS.md): inventário inicial de dependências e serviços externos.
+- [Checklist open source](OPEN-SOURCE-CHECKLIST.md): evidências e barreiras para o lançamento público.
 
 ## Registros de implementação
 
