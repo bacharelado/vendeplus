@@ -7,4 +7,5 @@ JOIN marketplace_sellers s ON s.id=l.seller_id
 LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id
 WHERE l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp
 ORDER BY l.created_at DESC,l.id DESC
+LIMIT 201
 `;
