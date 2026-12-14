@@ -58,13 +58,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .listing-card{min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
 .listing-card:hover{border-color:var(--muted)}
 .listing-main{display:block;flex:1;min-width:0}
-.listing-image{aspect-ratio:4/3;background:var(--soft);position:relative;display:grid;place-items:center;overflow:hidden}
+.listing-image{width:100%;min-width:0;aspect-ratio:4/3;background:var(--soft);position:relative;display:grid;place-items:center;overflow:hidden}
 .listing-placeholder{color:var(--muted)}
 .listing-placeholder .icon{width:52px;height:52px;stroke-width:1.2}
 .listing-image img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--soft)}
 .listing-image img[hidden]{display:none}
 .condition-badge{position:absolute;left:12px;bottom:12px;border-radius:5px;padding:5px 8px;background:var(--surface);color:var(--fg);font-size:.65rem;font-weight:600}
-.listing-body{padding:17px 18px 12px}
+.listing-body{min-width:0;padding:17px 18px 12px}
 .listing-category{font-size:.68rem;color:var(--muted)}
 .listing-body h3{margin:7px 0 10px;font-size:1rem;letter-spacing:-.02em;overflow-wrap:anywhere}
 .price,.big-price{display:block;font-family:Manrope,system-ui,sans-serif;font-size:1.5rem;color:var(--fg);font-weight:800;letter-spacing:-.035em;margin-bottom:10px}
@@ -378,26 +378,29 @@ summary{cursor:pointer;font-weight:600;font-size:.84rem}
 @media(max-width:760px){
   .app.dark .search{margin-top:16px}
   .app.dark .category{flex:0 0 auto;scroll-snap-align:start}
-  .app.dark .product-grid{grid-template-columns:1fr;gap:12px}
-  .app.dark .listing-main{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);align-items:stretch}
-  .app.dark .listing-image{grid-column:1;grid-row:1;aspect-ratio:1;height:100%;min-height:0;align-self:stretch}
-  .app.dark .listing-body{grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:center;padding:12px 14px}
-  .app.dark .listing-body h3{font-size:.94rem;line-height:1.35;margin:5px 0 7px}
-  .app.dark .price{font-size:1.25rem;margin-bottom:7px}
-  .app.dark .listing-body small{font-size:.7rem}
-  .app.dark .listing-action{padding-top:8px;margin-top:8px;font-size:.72rem}
-  .app.dark .listing-contact{padding:0 12px 12px}
-  .app.dark .listing-contact .button{font-size:.74rem;min-height:40px}
-  .app.dark .condition-badge{font-size:.58rem;bottom:6px;left:6px}
+  .app.dark .product-grid{grid-template-columns:1fr;gap:14px}
+  /* Card mobile vertical: foto inteira em cima, texto embaixo.
+     A grade lateral antiga (36% + aspect-ratio:1 + height:100%) fazia a
+     largura da foto nascer da altura do texto e vazar sobre titulo/preco. */
+  .app.dark .listing-main{display:block}
+  .app.dark .listing-image{width:100%;aspect-ratio:4/3;height:auto;min-height:0}
+  .app.dark .listing-body{display:flex;flex-direction:column;justify-content:flex-start;padding:14px 16px 12px}
+  .app.dark .listing-body h3{font-size:1rem;line-height:1.35;margin:5px 0 7px}
+  .app.dark .price{font-size:1.35rem;margin-bottom:7px}
+  .app.dark .listing-body small{font-size:.74rem}
+  .app.dark .listing-action{padding-top:10px;margin-top:10px;font-size:.78rem}
+  .app.dark .listing-contact{padding:0 16px 16px}
+  .app.dark .listing-contact .button{font-size:.86rem;min-height:48px}
+  .app.dark .condition-badge{font-size:.62rem;bottom:10px;left:10px}
   .app.dark .filters{grid-template-columns:1fr;gap:12px}
 }
 @media(max-width:420px){
   .app.dark .category{flex-direction:row;gap:8px}
   .app.dark .category strong{font-size:.76rem}
-  .app.dark .listing-main{grid-template-columns:34% minmax(0,1fr)}
-  .app.dark .listing-body{padding:10px 11px}
-  .app.dark .listing-body h3{font-size:.88rem}
-  .app.dark .price{font-size:1.15rem}
+  .app.dark .listing-body{padding:13px 14px 11px}
+  .app.dark .listing-body h3{font-size:.96rem}
+  .app.dark .price{font-size:1.28rem}
+  .app.dark .listing-contact{padding:0 14px 14px}
 }
 .app.dark .simple-market-count{flex:none;font-size:.72rem;color:#bdc1cb;background:#20232b;border-radius:8px;padding:7px 10px}
 .app.dark .simple-market-search{display:flex;align-items:center;gap:9px;max-width:720px;min-height:52px;padding:3px 8px 3px 14px;margin-bottom:18px;border:1px solid #3a3e48;border-radius:13px;background:#1b1e25;transition:border-color .15s,box-shadow .15s}

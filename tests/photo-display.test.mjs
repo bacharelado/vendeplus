@@ -17,3 +17,13 @@ test('upload orienta margem e mostra prévia fiel ao card',()=>{
  assert.match(picker,/photo-card-preview/);
  assert.match(picker,/Prévia de como a capa aparece no card do celular/);
 });
+
+test('card mobile nao sobrepoe foto sobre titulo e preco',()=>{
+ const css=read('src/styles/app.css');
+ // regressao 14/12: grade lateral 36% + height:100% + aspect-ratio:1
+ // fazia a foto estourar a coluna e cobrir o texto no celular
+ assert.doesNotMatch(css,/\.app\.dark \.listing-main\{display:grid;grid-template-columns:minmax\(0,36%\)/);
+ assert.doesNotMatch(css,/\.app\.dark \.listing-image\{[^}]*height:100%/);
+ assert.match(css,/\.app\.dark \.listing-main\{display:block\}/);
+ assert.match(css,/\.app\.dark \.listing-image\{width:100%;aspect-ratio:4\/3;height:auto/);
+});
