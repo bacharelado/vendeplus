@@ -27,7 +27,10 @@ function listingVideo(data:Row){
 const derive=(password:string,salt:string)=>new Promise<Buffer>((resolve,reject)=>scrypt(password,salt,32,{N:16384,r:8,p:5,maxmem:32*1024*1024},(error,key)=>error?reject(error):resolve(key)));
 export async function passwordHash(password:string){const salt=randomBytes(16).toString('hex');return `scrypt-16384-8-5$${salt}$${(await derive(password,salt)).toString('hex')}`}
 export async function passwordMatches(password:string,encoded:string){const [algorithm,salt,key]=encoded.split('$');if(algorithm!=='scrypt-16384-8-5'||!salt||!key||!/^[a-f0-9]{64}$/.test(key))return false;return timingSafeEqual(await derive(password,salt),Buffer.from(key,'hex'))}
-const cookie=(token:string,maxAge=604800)=>`__Host-vendeplus=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+// M4: sessão comum de 7 dias; sessão de administrador de 12 horas (vale a partir do próximo login, sem expulsar a sessão atual).
+const SESSION_TTL_SECONDS=604800;
+const ADMIN_SESSION_TTL_SECONDS=43200;
+const cookie=(token:string,maxAge=SESSION_TTL_SECONDS)=>`__Host-vendeplus=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const tokenFrom=(request:Request)=>{const value=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-vendeplus='))?.split('=')[1];return value&&/^[a-f0-9]{64}$/.test(value)?value:''};
 const reply=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 function text(value:unknown,min:number,max:number){if(typeof value!=='string'||value.trim().length<min||value.trim().length>max)throw new Failure('Preencha os campos com informações válidas.');return value.trim()}
@@ -37,6 +40,16 @@ async function rate(db:Database,key:string,limit:number){
  if(Number(result?.attempts)>limit)throw new Failure('Muitas tentativas. Aguarde 15 minutos e tente novamente.',429);
  await db.prepare('DELETE FROM marketplace_rate_limits WHERE expires_at < ?').bind(now).run();
 }
+// M4 (reauth): cookie roubado sozinho não suspende vendedor nem remove anúncio.
+// Ações admin destrutivas/sensíveis exigem a senha atual do administrador no corpo,
+// com limite de tentativas. Não é MFA: quem tiver cookie + senha continua entrando.
+async function requireAdminReauth(db:Database,account:Row,data:Row){
+ const password=typeof data.password==='string'?data.password:'';
+ if(password.length<8||password.length>128)throw new Failure('Confirme sua senha de administrador para continuar.',401);
+ await rate(db,'admin-reauth:'+account.id,10);
+ const row=await db.prepare('SELECT password_hash FROM marketplace_accounts WHERE id=?').bind(account.id).first();
+ if(!row||!await passwordMatches(password,String(row.password_hash)))throw new Failure('Senha de administrador incorreta.',401);
+}
 const accountFields='a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified';
 // A vitrine só pode receber anúncios de vendedores aprovados e com WhatsApp verificado.
 function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.contactVerified)===1}
@@ -44,7 +57,7 @@ export async function session(db:Database,request:Request){
  const token=tokenFrom(request);if(!token)return null;
  return db.prepare(`SELECT ${accountFields} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
 }
-function sessionStatement(db:Database,id:string,token:string){return db.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,unixepoch()+604800)').bind(hash(token),id)}
+function sessionStatement(db:Database,id:string,token:string,ttlSeconds=SESSION_TTL_SECONDS){return db.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,unixepoch()+?)').bind(hash(token),id,ttlSeconds)}
 function listingData(data:Row){
  const title=text(data.title,5,90),description=text(data.description,10,2000),fulfillment=text(data.fulfillment,1,180);
  if(typeof data.category!=='string'||!categories.includes(data.category)||typeof data.condition!=='string'||!['Novo','Usado','Não aplicável'].includes(data.condition)||!validNeighborhood(data.neighborhood))throw new Failure('Categoria, condição ou bairro inválido.');
@@ -82,12 +95,13 @@ export async function handleAccount(context:Context){
     catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
     return reply({account:await db.prepare(`SELECT ${accountFields} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first()},201,{'Set-Cookie':cookie(token)});
    }
-   const credentials=await db.prepare('SELECT a.id,a.password_hash,s.status FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.email=?').bind(email).first();
+   const credentials=await db.prepare('SELECT a.id,a.password_hash,a.role,s.status FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.email=?').bind(email).first();
    const dummy='scrypt-16384-8-5$00000000000000000000000000000000$'+'0'.repeat(64);
    const valid=await passwordMatches(password,String(credentials?.password_hash||dummy));
    if(!valid||!credentials||credentials.status==='suspended')throw new Failure('E-mail ou senha inválidos.',401);
-   await db.batch([db.prepare('DELETE FROM marketplace_sessions WHERE account_id=? AND (expires_at<=unixepoch() OR token_hash NOT IN (SELECT token_hash FROM marketplace_sessions WHERE account_id=? ORDER BY expires_at DESC LIMIT 4))').bind(credentials.id,credentials.id),sessionStatement(db,String(credentials.id),token)]);
-   return reply({account:await session(db,new Request(request.url,{headers:{Cookie:`__Host-vendeplus=${token}`}}))},200,{'Set-Cookie':cookie(token)});
+   const ttlSeconds=credentials.role==='admin'?ADMIN_SESSION_TTL_SECONDS:SESSION_TTL_SECONDS;
+   await db.batch([db.prepare('DELETE FROM marketplace_sessions WHERE account_id=? AND (expires_at<=unixepoch() OR token_hash NOT IN (SELECT token_hash FROM marketplace_sessions WHERE account_id=? ORDER BY expires_at DESC LIMIT 4))').bind(credentials.id,credentials.id),sessionStatement(db,String(credentials.id),token,ttlSeconds)]);
+   return reply({account:await session(db,new Request(request.url,{headers:{Cookie:`__Host-vendeplus=${token}`}}))},200,{'Set-Cookie':cookie(token,ttlSeconds)});
   }
   if(path==='/logout'&&request.method==='POST'){await db.prepare('DELETE FROM marketplace_sessions WHERE token_hash=?').bind(hash(tokenFrom(request))).run();return reply({ok:true},200,{'Set-Cookie':cookie('',0)})}
   const account=await session(db,request);if(!account)throw new Failure('Entre na sua conta para continuar.',401);
@@ -226,6 +240,7 @@ export async function handleAccount(context:Context){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const id=Number(adminListing[1]);
     if(data.status!=='removed')throw new Failure('Ação inválida.');
+    await requireAdminReauth(db,account,data);
     const listing=await db.prepare("SELECT seller_id FROM marketplace_listings WHERE id=? AND status!='removed'").bind(id).first();
     if(!listing)throw new Failure('Anúncio não encontrado.',404);
     await db.batch([
@@ -251,6 +266,7 @@ export async function handleAccount(context:Context){
   const reportReview=/^\/admin\/reports\/(?:(seller|listing)\/)?(\d+)$/.exec(path);
   if(reportReview&&request.method==='POST'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
+    if(data.decision==='suspended'||data.decision==='removed')await requireAdminReauth(db,account,data);
     const removed=await decideReport(db,account.id,Number(reportReview[2]),reportReview[1]==='seller'?'seller':'listing',data.decision);
     return reply({ok:true,...(removed?await cleanupRemovedPhoto(removed):{})});
   }
@@ -266,6 +282,7 @@ export async function handleAccount(context:Context){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     if(adminSeller[1]===account.id)throw new Failure('Não é permitido bloquear a própria conta.',409);
     if(!['suspended','approved'].includes(String(data.status)))throw new Failure('Status inválido.');
+    await requireAdminReauth(db,account,data);
     const [update]=await db.batch([
       db.prepare("UPDATE marketplace_sellers SET status=CASE WHEN ?='approved' AND verified_whatsapp IS NOT whatsapp THEN 'pending' ELSE ? END WHERE id=?").bind(data.status,data.status,adminSeller[1]),
       ...(data.status==='suspended'?[db.prepare('DELETE FROM marketplace_sessions WHERE account_id=?').bind(adminSeller[1])]:[])
