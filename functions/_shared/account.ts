@@ -279,8 +279,10 @@ export async function handleAccount(context:Context){
   const adminSeller=/^\/admin\/sellers\/([a-f0-9-]{36})$/.exec(path);
   if(adminSeller&&request.method==='POST'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
-    if(adminSeller[1]===account.id)throw new Failure('Não é permitido bloquear a própria conta.',409);
     if(!['suspended','approved'].includes(String(data.status)))throw new Failure('Status inválido.');
+    // O admin pode aprovar a própria conta de vendedor (com reauth e WhatsApp
+    // verificado, pela regra do UPDATE abaixo), mas nunca suspender a si mesmo.
+    if(adminSeller[1]===account.id&&data.status==='suspended')throw new Failure('Não é permitido bloquear a própria conta.',409);
     await requireAdminReauth(db,account,data);
     const [update]=await db.batch([
       db.prepare("UPDATE marketplace_sellers SET status=CASE WHEN ?='approved' AND verified_whatsapp IS NOT whatsapp THEN 'pending' ELSE ? END WHERE id=?").bind(data.status,data.status,adminSeller[1]),
