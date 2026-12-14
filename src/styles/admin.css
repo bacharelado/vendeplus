@@ -1,0 +1,101 @@
+/* Painel admin (redesign 14/12): uma tela, fila no topo, uma tarefa por
+   seção e um botão primário por decisão. Celular primeiro: alvos de toque
+   de 52px, pouca informação simultânea, verde VENDE+ no que importa.
+   Importado depois de app.css em main.tsx; usa as variáveis do tema. */
+
+.account-area:has(.admin-panel){max-width:980px}
+.admin-panel{display:grid;gap:30px}
+.admin-panel .panel{padding:20px;border-radius:14px}
+.admin-panel .button{min-height:52px;font-size:.92rem}
+.admin-panel .account-notice{margin:0}
+.button.danger-outline{background:transparent;border-color:#a02d2d;color:#ff8a8a}
+.button.danger-outline:hover{background:rgba(160,45,45,.14);border-color:#c04545}
+
+/* Seções: título + contagem + uma linha dizendo para que serve. */
+.admin-section{display:grid;gap:14px;scroll-margin-top:170px}
+.admin-section-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.admin-section-head h2{margin:0;font-size:1.3rem}
+.admin-count-pill{display:inline-block;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:700;background:rgba(31,170,89,.16);color:#3ddc84}
+.admin-section-purpose{margin:-6px 0 0;color:var(--muted);font-size:.86rem;line-height:1.55}
+
+/* Fila: só tarefa que existe, linha grande, primeira em verde. */
+.admin-queue{border-color:rgba(31,170,89,.45);background:linear-gradient(180deg,rgba(31,170,89,.09),transparent 55%),var(--surface)}
+.admin-queue h2{margin:0 0 14px;font-size:1.3rem}
+.admin-queue-tasks{display:grid;gap:10px}
+.admin-task{justify-content:flex-start;text-align:left;gap:14px;padding:12px 16px}
+.admin-task-count{display:grid;place-items:center;flex:none;min-width:46px;height:46px;padding:0 8px;border-radius:12px;background:var(--soft);color:#3ddc84;font-family:Manrope,system-ui,sans-serif;font-size:1.3rem;font-weight:800}
+.admin-task.primary .admin-task-count{background:rgba(255,255,255,.18);color:#fff}
+.admin-task-label{flex:1;min-width:0}
+.admin-queue .field-help{margin:14px 0 0}
+.admin-stats-line{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem}
+.admin-stats-line strong{color:var(--fg)}
+
+/* Senha: barra compacta fixa abaixo do topo, sempre ao alcance do dedo. */
+.admin-password{position:sticky;top:84px;z-index:4;padding:16px 18px;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.admin-password-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.admin-password label{display:grid;gap:7px;font-size:.83rem;font-weight:600;min-width:0}
+.admin-password input{width:100%;min-height:52px;font-size:16px}
+.admin-password-status{margin:10px 0 0;color:var(--muted);font-size:.8rem;line-height:1.5}
+.admin-password-help summary{display:flex;align-items:center;min-height:44px;color:var(--brand);font-size:.82rem}
+.admin-password-help p{margin:0}
+
+/* Vendedores: busca + um filtro só, cartão com próximo passo em destaque. */
+.admin-seller-tools{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:12px}
+.admin-seller-tools label{display:grid;gap:7px;font-size:.83rem;font-weight:600;min-width:0}
+.admin-seller-tools input,.admin-seller-tools select{width:100%;min-height:52px;font-size:16px;font-weight:400}
+.admin-seller-card{display:grid;gap:14px}
+.admin-seller-head{display:grid;gap:8px}
+.admin-seller-head>strong{font-size:1.05rem;overflow-wrap:anywhere}
+.admin-badges{display:flex;flex-wrap:wrap;gap:6px}
+.admin-badge{display:inline-block;border-radius:999px;padding:5px 10px;font-size:.72rem;font-weight:700;background:var(--soft);color:var(--muted)}
+.admin-badge.ok{background:rgba(31,170,89,.16);color:#3ddc84}
+.admin-badge.warn{background:rgba(217,164,32,.16);color:#f2c94c}
+.admin-badge.danger{background:rgba(160,45,45,.16);color:#ff8a8a}
+.admin-next-step{margin:0;padding:11px 13px;border-left:4px solid var(--brand);border-radius:8px;background:var(--soft);font-size:.87rem;line-height:1.55}
+.admin-contact{margin:0;color:var(--muted);font-size:.8rem;line-height:1.55;overflow-wrap:anywhere}
+.admin-code-form{display:grid;gap:10px;border-top:1px solid var(--border);padding-top:14px}
+.admin-code-form label{display:grid;gap:7px;font-size:.83rem;font-weight:600;min-width:0}
+.admin-code-form input{width:100%;min-height:52px;font-size:16px;letter-spacing:.08em}
+.admin-code-form .field-help{margin:0}
+
+/* Decisão: primário grande e óbvio; secundário sem competir. */
+.admin-decision{display:grid;gap:10px}
+.admin-decision .button{width:100%}
+.admin-decision-row{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.admin-other-actions{border-top:1px solid var(--border);padding-top:6px}
+.admin-other-actions summary{display:flex;align-items:center;min-height:44px;color:var(--muted);font-size:.84rem}
+.admin-other-actions .button{width:100%;margin-top:6px}
+
+/* Ofertas e denúncias. */
+.admin-offer-card,.admin-report-card{display:grid;gap:10px}
+.admin-offer-card h3,.admin-report-card h3{margin:0;font-size:1.05rem;overflow-wrap:anywhere}
+.admin-offer-card p,.admin-report-card p{margin:0;font-size:.87rem;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.admin-offer-card .admin-next-step{color:var(--fg)}
+.admin-history-toggle{justify-self:start}
+.admin-history{margin-top:2px}
+
+/* Todos os anúncios: fechado por padrão, é zona de remoção. */
+.admin-all-listings summary{display:flex;align-items:center;min-height:48px;font-family:Manrope,system-ui,sans-serif;font-size:1.05rem;font-weight:700}
+.admin-all-listings-list{margin-top:14px}
+.admin-listing-row{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--soft)}
+.admin-listing-row>div{flex:1;min-width:0}
+.admin-listing-row strong{overflow-wrap:anywhere}
+.admin-listing-row p{margin:4px 0 0;color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
+.admin-listing-row .button{flex:none}
+
+.admin-load-error{display:grid;gap:14px;justify-items:start}
+.admin-load-error p{margin:0}
+
+@media(max-width:760px){
+ .admin-panel{gap:26px}
+ .admin-panel .panel{padding:16px}
+ .admin-section{scroll-margin-top:150px}
+ .admin-password{top:72px;padding:14px}
+ .admin-password-row{grid-template-columns:minmax(0,1fr) auto}
+ .admin-password-row .button{padding:12px 12px}
+ .admin-seller-tools{grid-template-columns:1fr}
+ .admin-decision-row{grid-template-columns:1fr}
+ .admin-listing-row{align-items:stretch;flex-direction:column}
+ .admin-listing-row .button{width:100%}
+ .admin-history-toggle{width:100%}
+}

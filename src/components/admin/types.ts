@@ -1,0 +1,20 @@
+// Tipos e contrato de ações do painel admin.
+// As seções recebem AdminActions e não conhecem o SellerArea: quem executa,
+// avisa e recarrega é o AdminPanel (senha/reauth M4 mora lá).
+export type AdminStats={sellers:number;published:number;reports:number;listings:number};
+export type AdminSeller={id:string;name:string;email:string;neighborhood:string;role:string;status:string;whatsapp:string;contactVerified:number};
+export type AdminListing={id:number;title:string;status:string;seller:string};
+export type AdminOffer={id:number;title:string;description:string;status:string;seller?:string;whatsapp?:string;sellerStatus?:string;contactVerified?:number;videoId?:string|null};
+export type AdminReport={id:number;kind:'seller'|'listing';listingId:number|null;reason:string;details:string;title:string;listingStatus:string;createdAt:number;sellerId?:string;decision?:string;resolvedAt?:number;resolvedBy?:string};
+
+export type AdminActions={
+ busy:boolean;
+ execute:(fn:()=>Promise<void>)=>void;
+ refresh:()=>Promise<void>;
+ notify:(message:string)=>void;
+ password:string;
+ clearPassword:()=>void;
+ askPassword:(action:string)=>void;
+};
+
+export const listingStatusLabels:Record<string,string>={pending:'Em verificação',published:'Publicado',paused:'Pausado',sold:'Vendido',rejected:'Não aprovado',removed:'Removido'};

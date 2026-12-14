@@ -11,21 +11,12 @@ import {createDraftId,readDrafts,writeDrafts} from '../lib/drafts.mjs';
 import {listingNotice} from '../lib/listing-notice.mjs';
 import {ROUTES,listingHref,sellerHref,publishDraftHref,publishEditHref} from '../lib/routes.mjs';
 import {SUPPORT_WHATSAPP_URL,SUPPORT_WHATSAPP_NUMBER} from '../lib/support.mjs';
-import {sellerAdminState,sortSellersForAdmin,adminQueueCounts,sellerWhatsappLink} from '../lib/admin-queue.mjs';
+import {accountApi} from '../lib/account-api';
+import {AdminPanel} from './admin/AdminPanel';
 
 type Account={id:string;name:string;email:string;neighborhood:string;role:'seller'|'admin';status:string;whatsapp?:string};
 type Offer={id:number;title:string;description:string;priceCents:number|null;status:string;fulfillment:string;category:string;condition:string;neighborhood?:string;seller?:string;whatsapp?:string;sellerStatus?:string;image?:string;photoVersion?:string;contactVerified?:number;videoId?:string|null};
-type Report={id:number;kind:'seller'|'listing';listingId:number|null;reason:string;details:string;title:string;listingStatus:string;createdAt:number;sellerId?:string;decision?:string;resolvedAt?:number;resolvedBy?:string};
-type Stats={sellers:number;published:number;reports:number;listings:number};
-type AdminSeller={id:string;name:string;email:string;neighborhood:string;role:string;status:string;whatsapp:string;contactVerified:number};
-type AdminListing={id:number;title:string;status:string;seller:string};
 const statuses:Record<string,string>={pending:'Em verificação',published:'Publicado',paused:'Pausado',sold:'Vendido',rejected:'Não aprovado',removed:'Removido'};
-async function api(path:string,method='GET',data?:unknown){
- const response=await fetch('/api/account/'+path,{method,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json'})},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
- let value;try{value=await response.json()}catch{throw new Error('Não foi possível acessar o servidor.')}
- if(!response.ok)throw new Error(typeof value.error==='string'?value.error:'Não foi possível concluir a solicitação.');
- return value;
-}
 export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,startNew=false,view='area',draftId,editId}:{draft?:Draft;admin?:boolean;initialPhoto?:File|null;startNew?:boolean;view?:'entrar'|'area'|'publicar';draftId?:string;editId?:number}){
  const [draft]=useState<Draft|undefined>(()=>{if(providedDraft)return providedDraft;try{return readDrafts(localStorage).find(item=>item.id===draftId)}catch{return undefined}});
 
@@ -33,32 +24,22 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  const [photoAvailable,setPhotoAvailable]=useState<boolean>();
  useEffect(()=>{let active=true;fetch('/api/media-upload',{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(async response=>{const value=await response.json();if(active)setPhotoAvailable(response.ok&&value.available===true)}).catch(()=>{if(active)setPhotoAvailable(false)});return ()=>{active=false}},[]);
  const [account,setAccount]=useState<Account|null>(null),[loading,setLoading]=useState(true),[register,setRegister]=useState(location.hash===ROUTES.register);
- const [offers,setOffers]=useState<Offer[]>([]),[reports,setReports]=useState<Report[]>([]),[stats,setStats]=useState<Stats|null>(null);
- const [sellers,setSellers]=useState<AdminSeller[]>([]),[allListings,setAllListings]=useState<AdminListing[]>([]);
+ const [offers,setOffers]=useState<Offer[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [category,setCategory]=useState<string>(draft?.category||'Alimentação'),[requestId,setRequestId]=useState(createDraftId),[showForm,setShowForm]=useState(view==='publicar'||!!draft||startNew),[editing,setEditing]=useState<Offer|null>(null);
  const [profileName,setProfileName]=useState(''),[bio,setBio]=useState(''),[profileSlug,setProfileSlug]=useState(''),[sellerType,setSellerType]=useState<'person'|'business'>('person'),[businessName,setBusinessName]=useState(''),[profileFeedback,setProfileFeedback]=useState<{kind:'success'|'error';message:string}|null>(null);
  const [contact,setContact]=useState({whatsapp:'',profileContact:false,contactVerified:false,contactCode:''});
- const [history,setHistory]=useState<Report[]|null>(null);
- const [adminPassword,setAdminPassword]=useState(''),[showAdminPassword,setShowAdminPassword]=useState(false),[sellerFilter,setSellerFilter]=useState('acao'),[sellerQuery,setSellerQuery]=useState('');
- const adminPasswordRef=useRef<HTMLInputElement>(null);
- const askAdminPassword=(action:string)=>{setError('Digite sua senha de administrador para '+action+'. O campo está logo abaixo dos números do painel.');adminPasswordRef.current?.scrollIntoView({behavior:'smooth',block:'center'});window.setTimeout(()=>adminPasswordRef.current?.focus(),350)};
  const [lastPublished,setLastPublished]=useState<number|null>(null);
  const [offerFilter,setOfferFilter]=useState('all'),[offerQuery,setOfferQuery]=useState('');
  const [photoRetry,setPhotoRetry]=useState<PhotoAttempt|null>(null);
  const initializedEdit=useRef<number|undefined>(undefined);
  const [readyAccount,setReadyAccount]=useState<string|null>(null);
  const refresh=async(loadProfile=false)=>{
-  if(admin){
-   const [pending,queue,overview,people,listingRows]=await Promise.all([api('moderation'),api('admin/reports'),api('admin/stats'),api('admin/sellers'),api('admin/listings')]);
-   setOffers(pending.listings);setReports(queue.reports);setStats(overview);setSellers(people.sellers);setAllListings(listingRows.listings);
-  }else{
-   const [items,profile]=await Promise.all([api('listings'),loadProfile?api('profile'):Promise.resolve(null)]);
-   setOffers(items.listings);if(profile){setContact({whatsapp:profile.profile.whatsapp||'',profileContact:!!profile.profile.profileContact,contactVerified:!!profile.profile.contactVerified,contactCode:profile.profile.contactCode||''});setProfileName(profile.profile.name);setBio(profile.profile.bio||'');setProfileSlug(profile.profile.slug||'');setSellerType(profile.profile.sellerType==='business'?'business':'person');setBusinessName(profile.profile.businessName||'')}
-  }
+  const [items,profile]=await Promise.all([accountApi('listings'),loadProfile?accountApi('profile'):Promise.resolve(null)]);
+  setOffers(items.listings);if(profile){setContact({whatsapp:profile.profile.whatsapp||'',profileContact:!!profile.profile.profileContact,contactVerified:!!profile.profile.contactVerified,contactCode:profile.profile.contactCode||''});setProfileName(profile.profile.name);setBio(profile.profile.bio||'');setProfileSlug(profile.profile.slug||'');setSellerType(profile.profile.sellerType==='business'?'business':'person');setBusinessName(profile.profile.businessName||'')}
  };
- useEffect(()=>{let active=true;api('session').then(value=>{if(active)setAccount(value.account)}).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setLoading(false)});return ()=>{active=false}},[]);
- useEffect(()=>{if(account&&(!admin||account.role==='admin')){let active=true;setReadyAccount(null);void refresh(true).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setReadyAccount(account.id)});return ()=>{active=false}}},[account,admin]);
+ useEffect(()=>{let active=true;accountApi('session').then(value=>{if(active)setAccount(value.account)}).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setLoading(false)});return ()=>{active=false}},[]);
+ useEffect(()=>{if(account&&admin){setReadyAccount(account.id);return}if(account){let active=true;setReadyAccount(null);void refresh(true).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setReadyAccount(account.id)});return ()=>{active=false}}},[account,admin]);
  useEffect(()=>{
   if(loading||admin)return;
   if(!account&&(view==='publicar'||view==='area')){
@@ -80,7 +61,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
   const whatsapp=normalizeWhatsapp(data.whatsapp);
   if(register&&!whatsapp){setError('Informe um WhatsApp brasileiro com DDD.');return}
-  void execute(async()=>{const value=await api(register?'register':'login','POST',{...data,...(register?{whatsapp}:{}),acceptContact:data.acceptContact==='on'});form.reset();setReadyAccount(null);setAccount(value.account);setRegister(false);setNotice(register?'Conta criada. Você já pode anunciar. Seu contato ainda não foi verificado.':'Você entrou na sua conta.')});
+  void execute(async()=>{const value=await accountApi(register?'register':'login','POST',{...data,...(register?{whatsapp}:{}),acceptContact:data.acceptContact==='on'});form.reset();setReadyAccount(null);setAccount(value.account);setRegister(false);setNotice(register?'Conta criada. Você já pode anunciar. Seu contato ainda não foi verificado.':'Você entrou na sua conta.')});
  };
  const submit=(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
@@ -92,7 +73,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   const price=parseBRL(data.price,category==='Serviços');if(!price.ok){setError(price.error);return}
   void execute(async()=>{
    const payload={...data,fulfillment:String(data.fulfillment||'').trim()||(category==='Serviços'?'Atendimento a combinar pelo WhatsApp.':'Retirada ou entrega a combinar pelo WhatsApp.'),priceCents:price.cents,...(editing?{action:'edit'}:{requestId})};
-   const result=await api(editing?'listings/'+editing.id:'listings',editing?'PATCH':'POST',payload);
+   const result=await accountApi(editing?'listings/'+editing.id:'listings',editing?'PATCH':'POST',payload);
    const id=editing?.id||Number(result.id);
    let draftNotice='';
    if(!editing&&draft){
@@ -119,19 +100,10 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   setRequestId(createDraftId());setCategory('Alimentação');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setNotice('');setError('');setShowForm(true);
  };
  const edit=(offer:Offer)=>{location.hash=publishEditHref(offer.id)};
- const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await api('listings/'+offer.id,'PATCH',{status});await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio foi enviado para análise antes de voltar à vitrine.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
- const moderate=(offer:Offer,status:string)=>void execute(async()=>{await api('moderation/'+offer.id,'POST',{status});await refresh();setNotice('Decisão registrada.')});
- const reviewReport=(report:Report,decision:'dismissed'|'removed'|'suspended')=>{
-  if(decision!=='dismissed'&&!window.confirm(decision==='removed'?'Retirar este anúncio do catálogo?':'Suspender este vendedor e retirar suas ofertas da vitrine?'))return;
-  if(decision!=='dismissed'&&!adminPassword){askAdminPassword('suspender ou remover');return}
-  void execute(async()=>{const result=await api('admin/reports/'+(report.kind||'listing')+'/'+report.id,'POST',decision==='dismissed'?{decision}:{decision,password:adminPassword});if(decision!=='dismissed')setAdminPassword('');await refresh();setHistory(null);setNotice(result.warning||'Denúncia resolvida.')});
- };
- const saveProfile=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();setProfileFeedback(null);void execute(async()=>{try{await api('profile','PATCH',{name:profileName,bio,slug:profileSlug,sellerType,businessName});await refresh(true);setProfileFeedback({kind:'success',message:'Perfil atualizado com sucesso.'})}catch(reason){const message=reason instanceof Error?reason.message:'Não foi possível salvar o perfil.';setProfileFeedback({kind:'error',message});throw reason}})};
+ const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio foi enviado para análise antes de voltar à vitrine.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
+ const saveProfile=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();setProfileFeedback(null);void execute(async()=>{try{await accountApi('profile','PATCH',{name:profileName,bio,slug:profileSlug,sellerType,businessName});await refresh(true);setProfileFeedback({kind:'success',message:'Perfil atualizado com sucesso.'})}catch(reason){const message=reason instanceof Error?reason.message:'Não foi possível salvar o perfil.';setProfileFeedback({kind:'error',message});throw reason}})};
  const counts={published:offers.filter(item=>item.status==='published').length,paused:offers.filter(item=>item.status==='paused').length,sold:offers.filter(item=>item.status==='sold').length,pending:offers.filter(item=>item.status==='pending').length};
  const visibleOffers=offers.filter(item=>(offerFilter==='all'||item.status===offerFilter)&&item.title.toLocaleLowerCase('pt-BR').includes(offerQuery.trim().toLocaleLowerCase('pt-BR')));
- const queueCounts=adminQueueCounts(sellers);
- const visibleSellers=sortSellersForAdmin(sellers).filter(seller=>{const state=sellerAdminState(seller);const matchesFilter=sellerFilter==='todos'||sellerFilter==='acao'&&state.needsAction||sellerFilter==='pendentes'&&seller.status==='pending'||sellerFilter==='whatsapp'&&!state.verified&&seller.status!=='suspended'||sellerFilter==='prontos'&&state.ready||sellerFilter==='suspensos'&&seller.status==='suspended';const q=sellerQuery.trim().toLocaleLowerCase('pt-BR');return matchesFilter&&(!q||[seller.name,seller.email,seller.whatsapp,seller.neighborhood].join(' ').toLocaleLowerCase('pt-BR').includes(q))});
- const scrollToAdmin=(id:string)=>document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});
  const filters=[{id:'all',label:'Todos'},{id:'published',label:'Publicados'},{id:'paused',label:'Pausados'},{id:'sold',label:'Vendidos'},{id:'pending',label:'Em análise'},{id:'rejected',label:'Não aprovados'}];
  if(loading||!account&&!admin&&(view==='publicar'||view==='area')||account&&(!admin||account.role==='admin')&&readyAccount!==account.id)return <div className="catalog-loading" role="status">Carregando sua conta…</div>;
  return <section className="account-area">
@@ -152,63 +124,20 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     <Button disabled={busy} type="submit">{busy?'Aguarde…':register?'Criar minha conta':'Entrar na minha conta'}</Button>
 
    </form>:<>
-   <div className="account-toolbar"><span>{account.email} · {account.neighborhood}</span><button className="button outline" disabled={busy} onClick={()=>void execute(async()=>{await api('logout','POST',{});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Você saiu da conta.')})}>Sair</button></div>
-   {view!=='publicar'&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);void execute(async()=>{await api('password','POST',{oldPassword:String(data.get('oldPassword')||''),newPassword:String(data.get('newPassword')||'')});form.reset();setNotice('Senha alterada e outras sessões encerradas.')})}}>
+   <div className="account-toolbar"><span>{account.email} · {account.neighborhood}</span><button className="button outline" disabled={busy} onClick={()=>void execute(async()=>{await accountApi('logout','POST',{});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Você saiu da conta.')})}>Sair</button></div>
+   {view!=='publicar'&&!admin&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);void execute(async()=>{await accountApi('password','POST',{oldPassword:String(data.get('oldPassword')||''),newPassword:String(data.get('newPassword')||'')});form.reset();setNotice('Senha alterada e outras sessões encerradas.')})}}>
      <details><summary>Segurança da conta — alterar minha senha</summary><div className="password-fields"><label>Senha atual<input type="password" name="oldPassword" required minLength={8} maxLength={128} autoComplete="current-password"/></label><label>Nova senha<input type="password" name="newPassword" required minLength={8} maxLength={128} autoComplete="new-password"/></label><button className="button outline" disabled={busy}>Alterar senha</button></div></details>
    </form>}
-   {view!=='publicar'&&!admin&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);if(!window.confirm('Excluir sua conta de verdade? Seus anúncios, perfil e fotos serão apagados e não dá para desfazer.'))return;void execute(async()=>{const result=await api('delete-account','POST',{password:String(data.get('password')||'')});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Sua conta e seus dados foram excluídos.'+(result.warning?' '+result.warning:''))})}}>
+   {view!=='publicar'&&!admin&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);if(!window.confirm('Excluir sua conta de verdade? Seus anúncios, perfil e fotos serão apagados e não dá para desfazer.'))return;void execute(async()=>{const result=await accountApi('delete-account','POST',{password:String(data.get('password')||'')});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Sua conta e seus dados foram excluídos.'+(result.warning?' '+result.warning:''))})}}>
      <details><summary>Privacidade — excluir minha conta e meus dados</summary><div className="password-fields"><p>Seus dados, suas regras: a exclusão apaga sua conta, sessões, perfil, anúncios e fotos. Não é desativação e não dá para desfazer. Confirme com sua senha.</p><label>Senha atual<input type="password" name="password" required minLength={8} maxLength={128} autoComplete="current-password"/></label><button className="button outline" disabled={busy}>Excluir minha conta</button></div></details>
    </form>}
-   {admin&&account.role!=='admin'?<p className="local-note">Acesso restrito à administração.</p>:admin?<>
-    {stats&&<div className="stat-grid"><div className="stat-card"><strong>{stats.sellers}</strong><span>Contas</span></div><div className="stat-card"><strong>{stats.published}</strong><span>Anúncios públicos</span></div><div className="stat-card"><strong>{stats.listings}</strong><span>Anúncios registrados</span></div><div className="stat-card"><strong>{stats.reports}</strong><span>Denúncias abertas</span></div></div>}
-    <div className="panel admin-queue"><h2>O que precisa de você agora</h2>{queueCounts.pendingApproval||queueCounts.whatsappPending||offers.length||reports.length?<div className="admin-queue-actions">
-     <button className="button primary" disabled={busy} onClick={()=>{setSellerFilter('acao');scrollToAdmin('admin-vendedores')}}>{queueCounts.pendingApproval} vendedor(es) pendente(s) de aprovação</button>
-     <button className="button outline" disabled={busy} onClick={()=>{setSellerFilter('whatsapp');scrollToAdmin('admin-vendedores')}}>{queueCounts.whatsappPending} WhatsApp(s) para confirmar</button>
-     <button className="button outline" disabled={busy} onClick={()=>scrollToAdmin('admin-ofertas')}>{offers.length} oferta(s) em revisão</button>
-     <button className="button outline" disabled={busy} onClick={()=>scrollToAdmin('admin-denuncias')}>{reports.length} denúncia(s) aberta(s)</button>
-    </div>:<p className="account-notice">Tudo em dia: nenhum vendedor, oferta ou denúncia esperando decisão.</p>}
-    <p className="field-help">Ordem da vitrine: primeiro confirmar o WhatsApp do vendedor, depois aprovar. Só entra na vitrine quem está aprovado e com WhatsApp verificado.</p></div>
-    <div className="panel admin-password"><label>Senha de administrador<input ref={adminPasswordRef} type={showAdminPassword?'text':'password'} value={adminPassword} onChange={event=>setAdminPassword(event.target.value)} autoComplete="current-password" maxLength={128} placeholder="Digite só quando for aprovar, suspender ou remover"/></label>
-    <div className="account-toolbar"><span>{adminPassword?'Senha preenchida. Ela é limpa após cada ação e não fica salva.':'Senha vazia. Confirmar WhatsApp e arquivar denúncia não precisam dela.'}</span><button type="button" className="button outline" disabled={busy||!adminPassword} onClick={()=>setShowAdminPassword(value=>!value)}>{showAdminPassword?'Ocultar senha':'Mostrar senha'}</button></div>
-    <p className="field-help">Necessária para aprovar ou suspender vendedor, remover anúncio e decidir denúncia com suspensão ou remoção. Sua sessão de administrador dura 12 horas; depois é só entrar de novo.</p></div>
-    <h2 id="admin-vendedores">Gestão de vendedores{queueCounts.pendingApproval?' — '+queueCounts.pendingApproval+' pendente(s)':''}</h2>
-    <div className="admin-seller-tools"><label>Buscar vendedor<input type="search" value={sellerQuery} onChange={event=>setSellerQuery(event.target.value)} placeholder="Nome, e-mail, WhatsApp ou bairro"/></label>
-    <div className="admin-filter-row" role="group" aria-label="Filtrar vendedores">{[{id:'acao',label:'Precisam de ação'},{id:'pendentes',label:'Pendentes'},{id:'whatsapp',label:'Sem WhatsApp verificado'},{id:'prontos',label:'Prontos p/ vitrine'},{id:'suspensos',label:'Suspensos'},{id:'todos',label:'Todos'}].map(item=><button key={item.id} type="button" className={'button '+(sellerFilter===item.id?'primary':'outline')} aria-pressed={sellerFilter===item.id} disabled={busy} onClick={()=>setSellerFilter(item.id)}>{item.label}</button>)}</div></div>
-    {visibleSellers.length?<div className="draft-stack">{visibleSellers.map(seller=>{const state=sellerAdminState(seller);const whatsappLink=sellerWhatsappLink(seller);return <article className="panel admin-seller-card" key={seller.id}>
-     <div><strong>{seller.name}{seller.id===account.id?' (você)':''}</strong><p>{seller.whatsapp} · {seller.email} · {seller.neighborhood}</p>
-     <div className="admin-badges"><span className={'admin-badge '+(state.ready?'ok':seller.status==='suspended'?'danger':'warn')}>{state.statusLabel}</span><span className={'admin-badge '+(state.verified?'ok':'warn')}>{state.whatsappLabel}</span>{state.ready&&<span className="admin-badge ok">Na vitrine</span>}</div>
-     <p className="field-help">{state.nextStep}</p></div>
-     {seller.status!=='suspended'&&!state.verified&&<form className="admin-code-form" onSubmit={event=>{
-      event.preventDefault();const form=event.currentTarget,code=String(new FormData(form).get('code')||'').trim();
-      void execute(async()=>{await api('admin/sellers/'+seller.id+'/contact','POST',{whatsapp:seller.whatsapp,code,confirmContact:true});form.reset();await refresh();setNotice('WhatsApp de '+seller.name+' confirmado. Agora aprove o vendedor para entrar na vitrine.')})
-     }}><label>Código que {seller.name} enviou<input name="code" required pattern="[a-fA-F0-9]{8}" minLength={8} maxLength={8} placeholder="8 caracteres, ex.: a1b2c3d4" autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
-     <p className="field-help">O código aparece para o vendedor em Minha área → Meu WhatsApp. Confira se ele veio do número {seller.whatsapp}.</p>
-     <div className="account-toolbar"><button className="button primary" disabled={busy}>Confirmar WhatsApp</button>{whatsappLink&&<a className="button outline" href={whatsappLink} target="_blank" rel="noopener noreferrer">Pedir o código no WhatsApp</a>}</div></form>}
-     <div className="account-toolbar admin-seller-actions">
-     {seller.status==='pending'&&<button disabled={busy||!state.verified} className="button primary" title={state.verified?'Aprovar este vendedor':'Confirme o WhatsApp antes de aprovar'} onClick={()=>{if(!adminPassword){askAdminPassword('aprovar '+seller.name);return}if(window.confirm('Aprovar '+seller.name+' para vender no VENDE+?'))void execute(async()=>{await api('admin/sellers/'+seller.id,'POST',{status:'approved',password:adminPassword});setAdminPassword('');await refresh();setNotice(seller.name+' aprovado e pronto para a vitrine.')})}}>{state.verified?'Aprovar vendedor':'Aprovar (após confirmar WhatsApp)'}</button>}
-     {seller.id!==account.id&&seller.status!=='pending'&&<button disabled={busy} className={'button '+(seller.status==='suspended'?'outline':'danger')} onClick={()=>{if(!adminPassword){askAdminPassword(seller.status==='suspended'?'reativar '+seller.name:'suspender '+seller.name);return}if(window.confirm(seller.status==='suspended'?'Reativar '+seller.name+'?':'Suspender '+seller.name+' e retirar suas ofertas da vitrine?'))void execute(async()=>{await api('admin/sellers/'+seller.id,'POST',{status:seller.status==='suspended'?'approved':'suspended',password:adminPassword});setAdminPassword('');await refresh();setNotice('Status de '+seller.name+' atualizado.')})}}>{seller.status==='suspended'?'Reativar':'Suspender'}</button>}
-     {seller.id!==account.id&&seller.status==='pending'&&<button disabled={busy} className="button danger" onClick={()=>{if(!adminPassword){askAdminPassword('suspender '+seller.name);return}if(window.confirm('Suspender '+seller.name+' e retirar suas ofertas da vitrine?'))void execute(async()=>{await api('admin/sellers/'+seller.id,'POST',{status:'suspended',password:adminPassword});setAdminPassword('');await refresh();setNotice(seller.name+' suspenso.')})}}>Suspender</button>}
-     </div>
-    </article>})}</div>:<p className="account-notice">{sellers.length?'Nenhum vendedor neste filtro. Troque o filtro ou limpe a busca.':'Nenhum vendedor cadastrado.'}</p>}
-    <h2 id="admin-ofertas">Ofertas sinalizadas para revisão{offers.length?' — '+offers.length:''}</h2>
-    {offers.length?<div className="draft-stack">{offers.map(offer=><article className="panel account-offer" key={offer.id}><span className="draft-status">Em verificação</span><h3>{offer.title}</h3><p>{offer.description}</p><p>Vendedor: {offer.seller} · {offer.whatsapp} · {offer.contactVerified?'Contato verificado':'Contato não verificado'}{offer.sellerStatus==='suspended'?' · Vendedor suspenso':''}</p>{offer.videoId&&videoWatchUrl(offer.videoId)&&<p><a className="text-link" target="_blank" rel="noopener noreferrer" href={videoWatchUrl(offer.videoId)!}>Assistir ao vídeo antes de decidir</a></p>}{(!offer.contactVerified||offer.sellerStatus==='suspended')&&<p className="field-help">Publicar fica bloqueado até o vendedor estar aprovado, com WhatsApp verificado e não suspenso. Resolva em Gestão de vendedores acima.</p>}<div className="account-toolbar"><button className="button primary" disabled={busy||!offer.contactVerified||offer.sellerStatus==='suspended'} onClick={()=>moderate(offer,'published')}>Publicar</button><button className="button outline" disabled={busy} onClick={()=>moderate(offer,'rejected')}>Rejeitar</button></div></article>)}</div>:<p className="account-notice">Nenhuma oferta sinalizada.</p>}
-    <h2 id="admin-denuncias">Denúncias recebidas{reports.length?' — '+reports.length+' aberta(s)':''}</h2>
-    {reports.length?<div className="draft-stack">{reports.map(report=><article className="panel" key={report.kind+'-'+report.id}>
-     <span className="draft-status">{report.kind==='seller'?'Perfil de vendedor':'Anúncio #'+report.listingId} · {report.reason}</span>
-     <h3>{report.title}</h3><p>{report.details||'Sem detalhes adicionais.'}</p>
-     <div className="account-toolbar"><button disabled={busy} className="button outline" onClick={()=>reviewReport(report,'dismissed')}>Arquivar denúncia</button>
-     {report.kind==='seller'?<button disabled={busy||report.sellerId===account.id} className="button danger" onClick={()=>reviewReport(report,'suspended')}>Suspender vendedor</button>:
-     <button disabled={busy} className="button danger" onClick={()=>reviewReport(report,'removed')}>Retirar anúncio</button>}</div></article>)}</div>:<p className="account-notice">Nenhuma denúncia aberta.</p>}
-    <button className="button outline" disabled={busy} onClick={()=>history?setHistory(null):void execute(async()=>setHistory((await api('admin/reports?status=closed')).reports))}>{history?'Fechar histórico':'Ver decisões anteriores'}</button>
-    {history&&<div className="draft-stack">{history.length?history.map(r=><article className="panel" key={r.kind+'-'+r.id}><strong>{r.title}</strong><p>{r.decision==='suspended'?'Vendedor suspenso':r.decision==='removed'?'Anúncio removido':'Denúncia arquivada'} · {r.resolvedAt?new Date(r.resolvedAt*1000).toLocaleString('pt-BR'):'Data indisponível'}</p><small>Responsável: {sellers.find(person=>person.id===r.resolvedBy)?.name||r.resolvedBy}</small></article>):<p>Nenhuma decisão registrada.</p>}</div>}
-    <h2>Administração de anúncios</h2>
-    {allListings.length?<div className="draft-stack">{allListings.map(offer=><article className="panel" key={offer.id}><div className="account-toolbar"><div><strong>{offer.title}</strong><p>{offer.seller} · {statuses[offer.status]||offer.status}</p></div><button className="button danger" disabled={busy} onClick={()=>{if(!adminPassword){askAdminPassword('remover o anúncio '+offer.title);return}if(window.confirm('Remover "'+offer.title+'" do catálogo?'))void execute(async()=>{await api('admin/listings/'+offer.id,'POST',{status:'removed',password:adminPassword});setAdminPassword('');await refresh();setNotice('Anúncio "'+offer.title+'" removido.')})}}>Remover</button></div></article>)}</div>:<p className="account-notice">Sem anúncios registrados.</p>}
-   </>:<>
+   {admin&&account.role!=='admin'?<p className="local-note">Acesso restrito à administração.</p>:admin?<AdminPanel account={account} busy={busy} execute={execute} notify={setNotice} reportError={setError}/>:
+   <>
     <p className="account-notice">{contact.contactVerified?'WhatsApp confirmado. Interessados podem falar com você pelos seus anúncios publicados.':'Para receber interessados, confirme seu WhatsApp em Minha área.'}</p>
     {view==='area'&&<section className="panel"><h2>Meu WhatsApp</h2>
      {!contact.contactVerified&&contact.contactCode&&<p>Envie o código <strong>{contact.contactCode}</strong> usando o número cadastrado. <a className="text-link" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+SUPPORT_WHATSAPP_NUMBER+'?text='+encodeURIComponent('Olá! Quero confirmar meu WhatsApp no VENDE+. Meu código é '+contact.contactCode+'.')}>Confirmar com a equipe</a></p>}
      <form className="draft-form" key={contact.whatsapp+contact.profileContact} onSubmit={event=>{
-      event.preventDefault();const data=new FormData(event.currentTarget);void execute(async()=>{await api('contact','PATCH',{whatsapp:data.get('whatsapp'),previousWhatsapp:contact.whatsapp,profileContact:data.has('profileContact')});await refresh(true);setNotice('Preferências de WhatsApp salvas.')})
+      event.preventDefault();const data=new FormData(event.currentTarget);void execute(async()=>{await accountApi('contact','PATCH',{whatsapp:data.get('whatsapp'),previousWhatsapp:contact.whatsapp,profileContact:data.has('profileContact')});await refresh(true);setNotice('Preferências de WhatsApp salvas.')})
      }}><label>WhatsApp com DDD<input type="tel" name="whatsapp" defaultValue={contact.whatsapp} required maxLength={32} autoComplete="tel"/></label>
       <label className="consent"><input type="checkbox" name="profileContact" defaultChecked={contact.profileContact}/>Permitir contato também pela minha vitrine, mesmo sem anúncios ativos.</label>
       <button className="button outline" disabled={busy}>Salvar WhatsApp</button></form></section>}
