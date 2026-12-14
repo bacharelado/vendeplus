@@ -20,7 +20,7 @@ test('link com vídeo exige moderação e é listado com ID ao dono e ao públic
  const {sqlite,db}=database();
  const seller='11111111-1111-4111-8111-111111111111';
  const token='a'.repeat(64),tokenHash=createHash('sha256').update(token).digest('hex');
- sqlite.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,status) VALUES (?,?,?,?)').run(seller,'Loja de teste','5592999999999','approved');
+ sqlite.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,verified_whatsapp,status) VALUES (?,?,?,?,'approved')').run(seller,'Loja de teste','5592999999999','5592999999999');
  sqlite.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').run(seller,'loja@example.invalid','hash','Poranga II');
  sqlite.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,?)').run(tokenHash,seller,Math.floor(Date.now()/1000)+3600);
  const url='https://vendeplus.test/api/account/listings';
