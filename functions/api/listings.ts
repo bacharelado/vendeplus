@@ -23,14 +23,15 @@ export async function onRequest({request,env}:Context){
     const statement=env.MARKETPLACE_DB.prepare(query);
     const result=await (values.length?statement.bind(...values):statement).all();
     if(!result.success||!Array.isArray(result.results))return respond({error:'CATALOG_UNAVAILABLE'},503);
-    const listings=result.results.map(row=>({
+    const pageSize=200,hasMore=id===null&&result.results.length>pageSize;
+    const listings=result.results.slice(0,pageSize).map(row=>({
       id:row.id,title:row.title,description:row.description,priceCents:row.priceCents,
       category:row.category,condition:row.condition,image:row.image,videoId:row.videoId,fulfillment:row.fulfillment,
       seller:row.seller,sellerId:row.sellerId,neighborhood:row.neighborhood,canContact:row.canContact===1,
       createdAt:row.createdAt,status:'PUBLICADO'
     }));
     const last=listings.at(-1);
-    const nextCursor=id===null&&listings.length===200&&last?String(last.createdAt)+':'+String(last.id):undefined;
+    const nextCursor=hasMore&&last?String(last.createdAt)+':'+String(last.id):undefined;
     return request.method==='HEAD'?new Response(null,{headers}):respond({listings,...(nextCursor?{nextCursor}:{})});
   }catch{return respond({error:'CATALOG_UNAVAILABLE'},503)}
 }
