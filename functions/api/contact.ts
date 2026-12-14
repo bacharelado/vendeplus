@@ -1,4 +1,5 @@
 import type {Database} from '../_shared/account.ts';
+import {consumeRateLimit} from '../_shared/rate-limit.ts';
 
 export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_DB?:Database}}){
   const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Type':'text/plain; charset=utf-8'};
@@ -11,6 +12,12 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
   const db=env.MARKETPLACE_DB;
   if(!db)return fail('Contato temporariamente indisponível.',503);
   try{
+    // Limite generoso por IP (30 aberturas/15 min) contra coleta em massa de
+    // WhatsApp, sem travar comprador legítimo nem redes com IP compartilhado
+    // (CGNAT). Conta antes da consulta: sondar IDs inexistentes também gasta
+    // o limite, e nenhum número é revelado depois do teto.
+    const quota=await consumeRateLimit(db,`contact-ip:${request.headers.get('CF-Connecting-IP')||'unknown'}`,30);
+    if(!quota.allowed)return new Response('Muitos contatos abertos em pouco tempo. Aguarde alguns minutos e tente novamente.',{status:429,headers:{...headers,'Retry-After':String(quota.retryAfterSeconds)}});
     const contact=listing!==null?
       await db.prepare(`SELECT s.whatsapp,l.title FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id
         WHERE l.id=? AND l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp`).bind(Number(listing)).first():
