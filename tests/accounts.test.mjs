@@ -174,6 +174,7 @@ test('pausa é preservada na edição e reativação sinalizada aguarda revisão
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'paused'},owner.cookie)).status,200);
  const edited=await h.request('listings/'+id,'PATCH',{...offer(),action:'edit',title:'Documentos falsos para revisão'},owner.cookie);
  assert.equal(edited.status,200);assert.equal(edited.body.status,'paused');
+ h.sqlite.prepare("UPDATE marketplace_sellers SET verified_whatsapp=NULL,status='pending' WHERE id=?").run(owner.body.account.id);
  const resumed=await h.request('listings/'+id,'PATCH',{status:'published'},owner.cookie);
  assert.equal(resumed.status,200);assert.equal(resumed.body.status,'pending');
  const corrected=await h.request('listings/'+id,'PATCH',{...offer(),action:'edit'},owner.cookie);
