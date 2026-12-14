@@ -13,17 +13,19 @@ class MarketplaceSchemaTests(unittest.TestCase):
         for file in sorted((ROOT / 'migrations').glob('*.sql')):
             self.db.executescript(file.read_text())
         for identity, status in [('approved', 'approved'), ('pending', 'pending'), ('suspended', 'suspended')]:
-            self.db.execute('INSERT INTO marketplace_sellers(id,display_name,status) VALUES(?,?,?)', (identity, 'Anunciante de teste', status))
+            phone = '5592000000000' if identity == 'approved' else '5592000000001'
+            verified = phone if identity == 'approved' else None
+            self.db.execute('INSERT INTO marketplace_sellers(id,display_name,whatsapp,verified_whatsapp,status) VALUES(?,?,?,?,?)', (identity, 'Anunciante de teste', phone, verified, status))
 
     def listing(self, seller='approved', status='published', price=1000, category='Casa', title='Produto para teste'):
         self.db.execute('INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES(?,?,?,?,?,?,?,?)', (seller, title, 'Descrição de teste com detalhes', price, category, 'Usado', 'A combinar', status))
 
-    def test_catalogo_so_expoe_publicados_de_vendedores_nao_suspensos(self):
+    def test_catalogo_so_expoe_publicados_de_vendedores_aprovados_com_contato_verificado(self):
         for seller in ['approved', 'pending', 'suspended']:
             for status in ['pending', 'published', 'paused', 'sold', 'rejected', 'removed']:
                 self.listing(seller, status)
         records = self.db.execute(QUERY).fetchall()
-        self.assertEqual(len(records), 2)
+        self.assertEqual(len(records), 1)
         self.assertEqual(records[0]['status'], 'PUBLICADO')
 
     def test_rejeita_precos_invalidos_e_produto_sem_preco(self):
