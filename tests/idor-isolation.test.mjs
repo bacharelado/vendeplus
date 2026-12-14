@@ -35,6 +35,7 @@ async function register(db,identity){
     }
   });
   assert.equal(response.status,201);
+  db.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=(SELECT id FROM marketplace_accounts WHERE email=?)").bind('vendeplus.idor.'+identity.toLowerCase()+'.20261112@example.invalid').run();
   const cookie=response.headers.get('set-cookie')?.split(';',1)[0];
   assert.ok(cookie,'registro deve emitir cookie de sessão');
   return cookie;
