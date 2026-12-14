@@ -2,6 +2,14 @@
 
 Marketplace local de Itacoatiara-AM, **mobile-first**, produto da APOCALYPTIC em desenvolvimento. Marca principal VENDE+; VENDE+ ITA identifica a operação inicial em Itacoatiara. Slogan: **Compre e venda na sua cidade.** A operação cobre **todos os bairros de Itacoatiara**, com o bairro informado em texto livre pelo vendedor. O comprador explora anúncios **sem cadastro** e negocia direto no WhatsApp de quem vende; o vendedor tem conta e **perfil público próprio**, com foto de capa e vídeo (link do YouTube) nos anúncios. **O VENDE+ não intermedeia pagamentos ou entregas.**
 
+## Código aberto e licença
+
+O código-fonte deste repositório é proposto sob a **GNU Affero General Public License v3.0 (AGPL-3.0-only)**. Consulte o arquivo [LICENSE](LICENSE) para os termos completos. A licença permite uso, estudo, modificação e redistribuição do código, inclusive em atividades comerciais, desde que suas condições sejam cumpridas. Em especial, a seção 13 trata da oferta do código-fonte correspondente aos usuários que interagem remotamente com versões modificadas.
+
+A licença de software não concede direitos sobre o nome VENDE+, logotipos, identidade visual, domínios, conteúdos de terceiros, dados de usuários, credenciais, segredos ou serviços externos. Consulte [TRADEMARKS.md](TRADEMARKS.md) e as licenças de cada dependência e ativo. A adoção da licença neste repositório não substitui uma revisão de titularidade, dependências e ativos antes de uma publicação oficial.
+
+Contribuições são bem-vindas conforme [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Identidade da marca
 
 - **Marca principal:** VENDE+.
