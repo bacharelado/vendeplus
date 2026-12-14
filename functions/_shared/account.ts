@@ -237,7 +237,7 @@ export async function handleAccount(context:Context){
   if(path==='/admin/stats'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const sellers=await db.prepare('SELECT COUNT(*) AS total FROM marketplace_accounts').first();
-    const published=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status!='suspended'").first();
+    const published=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp").first();
     const reports=await db.prepare("SELECT (SELECT COUNT(*) FROM marketplace_reports WHERE status='open')+(SELECT COUNT(*) FROM marketplace_seller_reports WHERE status='open') AS total").first();
     const listings=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings WHERE status!='removed'").first();
     return reply({sellers:Number(sellers?.total||0),published:Number(published?.total||0),reports:Number(reports?.total||0),listings:Number(listings?.total||0)});
