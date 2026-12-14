@@ -4,7 +4,7 @@ import {database} from './helpers/database.mjs';
 import {onRequest} from '../functions/api/reports.ts';
 function setup(){
  const {sqlite,db}=database();
- sqlite.prepare("INSERT INTO marketplace_sellers(id,display_name,status) VALUES (?,?,?)").run('seller','Loja do bairro','pending');
+ sqlite.prepare("INSERT INTO marketplace_sellers(id,display_name,whatsapp,verified_whatsapp,status) VALUES (? ,?,'5592999999999','5592999999999',?)").run('seller','Loja do bairro','approved');
  const query="INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES (?,?,?,?,?,?,?,?)";
  const id=Number(sqlite.prepare(query).run('seller','Produto para denúncia','Oferta de teste sem compradores.',1000,'Casa','Novo','A combinar','published').lastInsertRowid);
  const send=(reason='spam',details='Oferta repetida no catálogo.',ip='192.0.2.1')=>onRequest({request:new Request('https://preview.vendeplus.pages.dev/api/reports',{method:'POST',headers:{Origin:'https://preview.vendeplus.pages.dev','Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify({listingId:id,reason,details})}),env:{MARKETPLACE_DB:db}});
