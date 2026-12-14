@@ -10,6 +10,7 @@
 - Respostas das APIs e erros não ficam em cache. Caminhos inexistentes têm HTTP 404; APIs inexistentes retornam JSON.
 - Upload autenticado, validação e reprocessamento da imagem, cotas e verificação de propriedade. A entrega depende de anúncio publicado e vendedor não suspenso.
 - Limites persistentes para autenticação, publicação, fotos e denúncias. Denúncias inválidas não entram na fila e a leitura de corpos excessivos é interrompida.
+- Administração (M4): sessão de administrador dura 12 horas a partir do login (contas comuns, 7 dias). Suspender/reativar vendedor, remover anúncio e decidir denúncia com suspensão ou remoção exigem redigitar a senha do administrador (reauth, com limite de 10 tentativas a cada 15 minutos); cookie roubado sozinho não executa essas ações. Arquivar denúncia, publicar/rejeitar oferta em revisão e confirmar WhatsApp pelo código não pedem reauth. Leituras administrativas (lista de vendedores com e-mail/WhatsApp) continuam só com a sessão — risco residual até o MFA. Sessões de administrador abertas antes desta mudança mantêm a validade antiga até expirar ou até sair e entrar de novo.
 - Alteração de senha encerra as outras sessões. A recuperação por e-mail foi retirada; o login oferece suporte no WhatsApp, sem redefinição automática ou envio de dados da conta.
 
 ## Verificação
@@ -29,7 +30,7 @@ Os testes Node usam bancos SQLite isolados, incluindo isolamento entre duas cont
 ## Limites que exigem trabalho operacional
 
 - Preparar uma ferramenta de redefinição para o suporte após confirmar a titularidade. Não usar nome, telefone informado ou outros dados públicos como prova suficiente, nem solicitar senhas ou códigos por mensagem.
-- Fortalecer a autenticação administrativa com um segundo fator e uma política de recuperação adequada. O login atual não possui MFA próprio.
+- Fortalecer a autenticação administrativa com um segundo fator (MFA/TOTP opt-in) e uma política de recuperação adequada. O login atual não possui MFA próprio; reauth por senha e sessão de 12 horas (M4) reduzem o dano de cookie roubado, mas não substituem o segundo fator. Roadmap TOTP: segredo gerado no servidor e guardado pelo administrador em autenticador no notebook (sem depender de celular), ativação opt-in com confirmação de código antes de valer, códigos de recuperação de uso único guardados offline, e recuperação assistida documentada para não travar o único administrador.
 - Verificar controle de WhatsApp: contas `pending` podem publicar anúncios comuns, e o produto não deve afirmar que esse contato foi verificado.
 - Manter tratamento de denúncias, contestação, retenção/exclusão de dados, termos e política de privacidade definidos para a operação.
 - Testar backup/restauração, carga, limites de infraestrutura e alertas de custo. As cotas do código não substituem os limites do provedor.

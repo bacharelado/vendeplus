@@ -9,12 +9,14 @@ import {onRequest as showcase} from '../functions/api/sellers/[[path]].ts';
 import {onRequest as reportListing} from '../functions/api/reports.ts';
 
 const origin='https://preview.vendeplus.pages.dev',phone='5592999991234',newPhone='5592999996789';
+// M4: reauth exige hash real da senha do admin do fixture.
+const adminPassword='Senha admin pilot 2026!',adminPasswordHash='scrypt-16384-8-5$0123456789abcdef0123456789abcdef$419faa59413bfa54c2915328a4e0d8435ded7af000ed01ef79a094b030e2e0b0';
 function fixture(t){
  const {db,sqlite}=database();t.after(()=>sqlite.close());
  const accounts=['seller','admin','visitor'].map(role=>{
   const id=crypto.randomUUID(),token=crypto.randomUUID().replaceAll('-','').repeat(2);
   sqlite.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp) VALUES (?,?,?)').run(id,'Pessoa '+role,phone);
-  sqlite.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood,role) VALUES (?,?,?, ?,?)').run(id,role+'@example.invalid','test','Poranga II',role==='admin'?'admin':'seller');
+  sqlite.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood,role) VALUES (?,?,?, ?,?)').run(id,role+'@example.invalid',role==='admin'?adminPasswordHash:'test','Poranga II',role==='admin'?'admin':'seller');
   sqlite.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,unixepoch()+600)').run(createHash('sha256').update(token).digest('hex'),id);
   return {id,cookie:'__Host-vendeplus='+token};
  });
@@ -69,15 +71,15 @@ test('troca de número invalida código e prova anteriores e reativar respeita a
  assert.equal((await h.call(contact,'/api/contact?listing=1')).status,404);
  assert.equal((await attempt(h.admin,newPhone,old)).status,409);
  const next=(await h.profile()).contactCode;
- assert.equal((await h.account(action,h.admin,'POST',{status:'suspended'})).status,200);
+ assert.equal((await h.account(action,h.admin,'POST',{status:'suspended',password:adminPassword})).status,200);
  assert.equal((await attempt(h.admin,newPhone,next)).status,409);
- assert.equal((await h.account(action,h.admin,'POST',{status:'approved'})).status,200);
+ assert.equal((await h.account(action,h.admin,'POST',{status:'approved',password:adminPassword})).status,200);
  assert.equal((await h.call(contact,'/api/contact?listing=1')).status,404);
  assert.equal((await attempt(h.admin,newPhone,next)).status,200);
  assert.equal(new URL((await h.call(contact,'/api/contact?listing=1')).headers.get('Location')).pathname,'/'+newPhone);
- await h.account(action,h.admin,'POST',{status:'suspended'});
+ await h.account(action,h.admin,'POST',{status:'suspended',password:adminPassword});
  assert.equal((await h.call(contact,'/api/contact?seller='+h.seller.id)).status,404);
- await h.account(action,h.admin,'POST',{status:'approved'});
+ await h.account(action,h.admin,'POST',{status:'approved',password:adminPassword});
  assert.equal((await h.call(contact,'/api/contact?seller='+h.seller.id)).status,302);
 });
 
@@ -91,7 +93,8 @@ test('fila combina IDs das duas tabelas e arquiva ou suspende com decisão únic
  assert.deepEqual(queue.reports.map(r=>[r.kind,r.id]).sort(),[['listing',1],['seller',1]]);
  assert.equal((await h.account('admin/reports/seller/1',h.visitor,'POST',{decision:'suspended'})).status,403);
  assert.equal((await h.account('admin/reports/1',h.admin,'POST',{decision:'dismissed'})).status,200);
- assert.equal((await h.account('admin/reports/seller/1',h.admin,'POST',{decision:'suspended'})).status,200);
+ assert.equal((await h.account('admin/reports/seller/1',h.admin,'POST',{decision:'suspended'})).status,401);
+ assert.equal((await h.account('admin/reports/seller/1',h.admin,'POST',{decision:'suspended',password:adminPassword})).status,200);
  assert.equal((await h.account('admin/reports/seller/1',h.admin,'POST',{decision:'dismissed'})).status,404);
  assert.equal((await (await h.account('admin/stats')).json()).reports,0);
  const history=(await (await h.account('admin/reports?status=closed')).json()).reports;
