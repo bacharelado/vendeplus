@@ -118,6 +118,26 @@ test('anúncios usam cartão escuro e texto legível mesmo em tela grande',async
   await expect(card.locator('.listing-image')).toHaveCSS('background-color','rgb(16, 18, 22)');
 });
 
+test('card no celular mostra foto inteira sem sobrepor titulo e preco',async({page},info)=>{
+  await page.setViewportSize({width:393,height:900});
+  const item={...items[1],title:'Criação de Sites de Vendas para Lojas',image:'/favicon.svg',canContact:true,neighborhood:'Centro'};
+  await catalog(page,[item]);await page.goto('/#catalogo');
+  const card=page.locator('.listing-card').first();
+  await expect(card).toBeVisible();
+  await expect(card.locator('h3')).toBeVisible();
+  await expect(card.locator('.price')).toBeVisible();
+  const image=await card.locator('.listing-image').boundingBox();
+  const body=await card.locator('.listing-body').boundingBox();
+  const box=await card.boundingBox();
+  expect(image).not.toBeNull();expect(body).not.toBeNull();expect(box).not.toBeNull();
+  // foto em cima, texto embaixo: nenhuma sobreposicao vertical
+  expect(image.y+image.height).toBeLessThanOrEqual(body.y+1);
+  // foto contida na largura do card
+  expect(image.x).toBeGreaterThanOrEqual(box.x-1);
+  expect(image.x+image.width).toBeLessThanOrEqual(box.x+box.width+1);
+  await page.screenshot({path:info.outputPath('card-mobile-foto-sem-sobrepor.png'),fullPage:true});
+});
+
 test('busca por categoria e limpar pesquisa',async({page})=>{
   await catalog(page,items);await page.goto('/');
   const search=page.getByRole('searchbox',{name:'Buscar anúncios'});
