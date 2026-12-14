@@ -265,6 +265,37 @@ test('VP-001/VP-002: corrida após leitura desatualizada retorna 409 e não cria
  assert.equal(h.sqlite.prepare("SELECT count(*) AS total FROM marketplace_listing_events e LEFT JOIN marketplace_listings l ON l.id=e.listing_id WHERE l.id IS NULL").get().total,0);
 });
 
+test('A1: criação, edição e reativação exigem vendedor aprovado e WhatsApp verificado; catálogo oculta anúncios inelegíveis',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ // Cadastro recém-criado: vendedor pendente e contato ainda não verificado.
+ const pending=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(pending.status,201);assert.equal(pending.body.status,'pending');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+ // Aprovação sem verificação do WhatsApp não libera publicação.
+ h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved' WHERE id=?").run(owner.body.account.id);
+ const unverified=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(unverified.status,201);assert.equal(unverified.body.status,'pending');
+ // Só vendedor aprovado e com contato verificado pode publicar.
+ approveSeller(h,owner.body.account.id);
+ const published=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(published.status,201);assert.equal(published.body.status,'published');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+ // Se a verificação for perdida, o catálogo deixa de exibir anúncios antigos.
+ h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+ const edited=await h.request('listings/'+published.body.id,'PATCH',{...offer(),action:'edit',title:'Oferta editada sem verificação'},owner.cookie);
+ assert.equal(edited.status,200);assert.equal(edited.body.status,'pending');
+ // A reativação de anúncio pausado também não pode contornar a exigência.
+ approveSeller(h,owner.body.account.id);
+ const second=await h.request('listings','POST',offer(),owner.cookie);
+ assert.equal(second.body.status,'published');
+ assert.equal((await h.request('listings/'+second.body.id,'PATCH',{status:'paused'},owner.cookie)).status,200);
+ h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ const resumed=await h.request('listings/'+second.body.id,'PATCH',{status:'published'},owner.cookie);
+ assert.equal(resumed.status,200);assert.equal(resumed.body.status,'pending');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+});
+
 test('exclusão de conta exige senha e apaga conta, sessões, perfil e anúncios de verdade',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration()),other=await h.request('register','POST',registration('fica@example.invalid'));
  assert.equal((await h.request('listings','POST',offer(),owner.cookie)).status,201);
