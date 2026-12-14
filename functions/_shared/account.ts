@@ -7,6 +7,7 @@ import {handlePasswordReset} from './password-reset.ts';
 import {moderateOffer} from './moderation.ts';
 import {managedPhotoKey,removeListingPhoto,type PhotoEnv} from './photo-cleanup.ts';
 import {readJson,RequestFailure as Failure} from './http.ts';
+import {consumeRateLimit} from './rate-limit.ts';
 
 type Row=Record<string,unknown>;
 type Statement={bind:(...values:unknown[])=>Statement;first:()=>Promise<Row|null>;all:()=>Promise<{results:Row[]}>;run:()=>Promise<{meta:{changes:number}}>};
@@ -32,10 +33,8 @@ const tokenFrom=(request:Request)=>{const value=request.headers.get('Cookie')?.s
 const reply=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 function text(value:unknown,min:number,max:number){if(typeof value!=='string'||value.trim().length<min||value.trim().length>max)throw new Failure('Preencha os campos com informações válidas.');return value.trim()}
 async function rate(db:Database,key:string,limit:number){
- const now=Math.floor(Date.now()/1000);
- const result=await db.prepare('INSERT INTO marketplace_rate_limits(key,attempts,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN expires_at<=? THEN 1 ELSE attempts+1 END,expires_at=CASE WHEN expires_at<=? THEN excluded.expires_at ELSE expires_at END RETURNING attempts').bind(hash(key),now+900,now,now).first();
- if(Number(result?.attempts)>limit)throw new Failure('Muitas tentativas. Aguarde 15 minutos e tente novamente.',429);
- await db.prepare('DELETE FROM marketplace_rate_limits WHERE expires_at < ?').bind(now).run();
+ const result=await consumeRateLimit(db,key,limit);
+ if(!result.allowed)throw new Failure('Muitas tentativas. Aguarde 15 minutos e tente novamente.',429);
 }
 const accountFields='a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified';
 // A vitrine só pode receber anúncios de vendedores aprovados e com WhatsApp verificado.
