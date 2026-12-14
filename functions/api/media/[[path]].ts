@@ -20,7 +20,7 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
   if(!/^(?:c-)?[a-f0-9-]{36}\.(?:png|webp)$/.test(key))return new Response(null,{status:404});
   if(!owner){
    const fileUrl=new URL('/api/media/'+key,request.url).href;
-   const listing=await db.prepare("SELECT l.id FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.image_url=? AND l.status='published' AND s.status!='suspended'").bind(fileUrl).first();
+   const listing=await db.prepare("SELECT l.id FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.image_url=? AND l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp").bind(fileUrl).first();
    if(!listing)return new Response(null,{status:404});
   }
   if(cloudinaryKey(key)?!cloudinaryReady(env):!env.LISTING_IMAGES)return new Response(null,{status:503});
