@@ -116,12 +116,19 @@ test('admin pode retirar anúncios e suspender contas, mas vendedor comum não',
  assert.equal((await h.request('admin/listings','GET',undefined,admin.cookie)).body.listings.length,1);
  assert.equal((await h.request('admin/sellers','GET',undefined,admin.cookie)).body.sellers.length,2);
  assert.equal((await h.request('admin/sellers/'+admin.body.account.id,'POST',{status:'suspended'},admin.cookie)).status,409);
- assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'suspended'},admin.cookie)).status,200);
+ // M4: sem reauth e com senha errada, suspender é recusado e nada muda.
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'suspended'},admin.cookie)).status,401);
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'suspended',password:'Senha errada do admin'},admin.cookie)).status,401);
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'suspended',password:registration().password},admin.cookie)).status,200);
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
  assert.equal((await h.request('session','GET',undefined,owner.cookie)).body.account,null);
- assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'approved'},admin.cookie)).status,200);
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id,'POST',{status:'approved',password:registration().password},admin.cookie)).status,200);
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
- assert.equal((await h.request('admin/listings/'+created.body.id,'POST',{status:'removed'},admin.cookie)).status,200);
+ assert.equal((await h.request('admin/listings/'+created.body.id,'POST',{status:'removed'},admin.cookie)).status,401);
+ assert.equal((await h.request('admin/listings/'+created.body.id,'POST',{status:'removed',password:'Senha errada do admin'},admin.cookie)).status,401);
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+ assert.equal((await h.request('admin/listings/'+created.body.id,'POST',{status:'removed',password:registration().password},admin.cookie)).status,200);
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
 });
 test('troca de senha exige senha atual e revoga sessões antigas',async()=>{
@@ -317,4 +324,16 @@ test('exclusão sem sessão é recusada e admin não se exclui pela área do ven
  h.sqlite.exec("UPDATE marketplace_accounts SET role='admin'");
  assert.equal((await h.request('delete-account','POST',{password:registration().password},admin.cookie)).status,409);
  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_accounts').get().n,1);
+});
+
+test('M4: login de admin expira em 12 horas e login comum continua em 7 dias',async()=>{
+ const h=harness(),admin=await h.request('register','POST',registration('ttl-admin@example.invalid')),seller=await h.request('register','POST',registration('ttl-seller@example.invalid'));
+ h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
+ const adminLogin=await h.request('login','POST',registration('ttl-admin@example.invalid'));
+ assert.equal(adminLogin.status,200);assert.match(adminLogin.cookie,/Max-Age=43200/);
+ const now=Math.floor(Date.now()/1000);
+ const shortSessions=h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_sessions WHERE account_id=? AND expires_at>? AND expires_at<=?').get(admin.body.account.id,now+40000,now+43200+5);
+ assert.equal(shortSessions.n,1,'login admin deve criar sessão de ~12h');
+ const sellerLogin=await h.request('login','POST',registration('ttl-seller@example.invalid'));
+ assert.equal(sellerLogin.status,200);assert.match(sellerLogin.cookie,/Max-Age=604800/);
 });
