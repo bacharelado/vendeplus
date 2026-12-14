@@ -20,6 +20,6 @@ test('perfil publico nao seleciona email ou credenciais',async()=>{
  const source=await readFile(new URL('../functions/api/sellers/[[path]].ts',import.meta.url),'utf8');
  assert.doesNotMatch(source,/password_hash|marketplace_sessions/);
  assert.doesNotMatch(source,/a\.email/);
- assert.match(source,/s\.status!='suspended'/);
+ assert.match(source,/s\.status='approved'/);\n assert.match(source,/s\.verified_whatsapp=s\.whatsapp/);
  assert.match(source,/l\.status='published'/);
 });
