@@ -44,6 +44,7 @@ test('somente admin revisa vendedor e anúncio, deixando trilha no banco',async(
  assert.equal((await h.request(`moderation/${id}`,'POST',{status:'published'},admin.cookie)).status,409);
  assert.equal((await h.request(`moderation/${id}/seller`,'POST',{},admin.cookie)).status,400);
  assert.equal((await h.request(`moderation/${id}/seller`,'POST',{confirmContact:true,whatsapp:registration().whatsapp,code:(await h.request('profile','GET',undefined,owner.cookie)).body.profile.contactCode},admin.cookie)).status,200);
+ h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(owner.body.account.id);
  assert.equal((await h.request(`moderation/${id}`,'POST',{status:'published'},admin.cookie)).status,200);assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_seller_reviews').get().n,1);assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_moderation_log').get().n,1);
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'sold'},owner.cookie)).status,200);assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
