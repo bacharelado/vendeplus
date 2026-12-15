@@ -72,6 +72,7 @@ export function AdminSellers({sellers,accountId,filter,onFilterChange,actions}:{
      <div className="admin-badges">
       <span className={'admin-badge '+(state.ready?'ok':seller.status==='suspended'?'danger':'warn')}>{state.statusLabel}</span>
       <span className={'admin-badge '+(state.verified?'ok':'warn')}>{state.whatsappLabel}</span>
+      <span className={'admin-badge '+(Number(seller.emailVerified??1)===1?'ok':'warn')}>{Number(seller.emailVerified??1)===1?'E-mail confirmado':'E-mail pendente'}</span>
       {state.ready&&<span className="admin-badge ok">Na vitrine</span>}
      </div>
      <p className="admin-next-step">{state.nextStep}</p>
