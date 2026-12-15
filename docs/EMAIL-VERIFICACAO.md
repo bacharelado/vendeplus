@@ -14,7 +14,10 @@ aprovar um plano — nada é cobrado automaticamente pelo código.
 - Sem chave configurada, o cadastro não quebra: fica pendente, visível no
   painel admin (selo "E-mail pendente") e no log
   (`VENDEPLUS_EMAIL_NOT_CONFIGURED`).
-- Contas existentes entram como confirmadas na migration (legado).
+- Contas existentes entram como confirmadas na migration (legado, via
+  `DEFAULT 1` na coluna; cadastro novo nasce pendente com NULL explícito).
+  A migration é só DDL aditivo, sem UPDATE/comentários, como exige o
+  validador de `scripts/d1-migrations.mjs`.
 - Publicar na vitrine passa a exigir, além de aprovado + WhatsApp
   verificado (A1), e-mail confirmado (M5).
 
