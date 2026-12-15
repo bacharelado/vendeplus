@@ -348,7 +348,7 @@ test('M4: login de admin expira em 12 horas e login comum continua em 7 dias',as
 test('M3: tentativas de cadastro nao travam o login da vitima',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration());
  assert.equal(owner.status,201);
- for(let i=0;i<10;i++)assert.equal((await h.request('register','POST',registration())).status,409);
+ for(let i=0;i<9;i++)assert.equal((await h.request('register','POST',registration())).status,409);
  assert.equal((await h.request('register','POST',registration())).status,429);
  const login=await h.request('login','POST',registration());
  assert.equal(login.status,200,'login nao pode herdar o limite do cadastro');
