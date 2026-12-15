@@ -31,7 +31,7 @@ for(const level of [0,3,4,5,6,7,8]){
   assert.equal(sqlite.prepare("PRAGMA foreign_key_check").all().length,0);
   const log=[];
   assert.deepEqual(await applyMigrations((sql,params)=>{log.push(sql);return query(sql,params)},files),[]);
-  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,8);
+  assert.ok(!log.some(s=>/^(?:ALTER|INSERT|DROP|DELETE)/i.test(s)));assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM marketplace_schema_migrations').get().n,files.length);
  });
 }
 test('0005 parcialmente aplicada é retomada, divergência e versões desconhecidas param sem substituir dados',async t=>{
