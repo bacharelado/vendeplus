@@ -90,7 +90,7 @@ export async function handleAccount(context:Context){
     const name=text(data.name,2,80),whatsapp=normalizeWhatsapp(data.whatsapp),neighborhood=validNeighborhood(data.neighborhood);
     if(!whatsapp||!neighborhood||data.acceptContact!==true)throw new Failure('Informe o bairro, um WhatsApp brasileiro com DDD e autorize sua divulgação nos anúncios aprovados.');
     const encoded=await passwordHash(password),id=crypto.randomUUID();
-    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||':'||(unixepoch()+604800))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood),sessionStatement(db,id,token)])}
+    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood),sessionStatement(db,id,token)])}
     catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
     return reply({account:await db.prepare(`SELECT ${accountFields} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first()},201,{'Set-Cookie':cookie(token)});
    }
@@ -130,7 +130,7 @@ export async function handleAccount(context:Context){
    return reply({id,status},201);
   }
   if(path==='/profile'&&request.method==='GET'){
-   await db.prepare("UPDATE marketplace_sellers SET contact_code=lower(hex(randomblob(4)))||':'||(unixepoch()+604800) WHERE id=? AND verified_whatsapp IS NOT whatsapp AND (contact_code IS NULL OR instr(contact_code,':')=0 OR CAST(substr(contact_code,10) AS INTEGER)<=unixepoch())").bind(account.id).run();
+   await db.prepare("UPDATE marketplace_sellers SET contact_code=lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800) WHERE id=? AND verified_whatsapp IS NOT whatsapp AND (contact_code IS NULL OR instr(contact_code,':')=0 OR CAST(substr(contact_code,10) AS INTEGER)<=unixepoch())").bind(account.id).run();
    const profile=await db.prepare("SELECT s.display_name AS name,s.whatsapp,substr(s.contact_code,1,8) AS contactCode,s.profile_contact AS profileContact,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,a.neighborhood,COALESCE(p.bio,'') AS bio,p.slug,COALESCE(p.seller_type,'person') AS sellerType,COALESCE(p.business_name,'') AS businessName,p.avatar_url AS avatarUrl,p.cover_url AS coverUrl FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?").bind(account.id).first();
    return reply({profile});
   }
