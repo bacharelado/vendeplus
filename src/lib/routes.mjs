@@ -11,6 +11,7 @@ export const ROUTES = Object.freeze({
   publish: '#publicar',
   admin: '#admin',
   terms: '#termos',
+  history: '#historia',
 });
 
 export const MOBILE_NAV = Object.freeze([
@@ -46,6 +47,7 @@ export function readRoute(rawHash = '') {
   if (hash === 'painel' || hash === 'conta') return {name:'area'};
   if (hash === 'cadastro') return {name:'entrar',register:true};
   if (hash === 'termos') return {name:'termos'};
+  if (hash === 'historia') return {name:'historia'};
   if (hash === 'anunciar') return {name:'publicar'};
   return {name:['inicio','entrar','area','publicar','admin'].includes(hash)?hash:'indisponivel'};
 }
