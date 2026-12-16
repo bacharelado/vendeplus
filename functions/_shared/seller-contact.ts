@@ -9,7 +9,7 @@ export async function confirmContact(db:Database, adminId:unknown, sellerId:unkn
     throw new RequestFailure('Informe o código recebido do WhatsApp cadastrado.');
   const [updated]=await db.batch([
     db.prepare(`UPDATE marketplace_sellers SET verified_whatsapp=whatsapp,contact_code=NULL,status='approved'
-      WHERE id=? AND status!='suspended' AND whatsapp=? AND contact_code=? AND verified_whatsapp IS NOT whatsapp`).bind(sellerId,phone,code),
+      WHERE id=? AND status!='suspended' AND whatsapp=? AND contact_code LIKE ?||':%' AND CAST(substr(contact_code,10) AS INTEGER)>unixepoch() AND verified_whatsapp IS NOT whatsapp`).bind(sellerId,phone,code),
     db.prepare('INSERT INTO marketplace_seller_reviews(admin_id,seller_id) SELECT ?,? WHERE changes()=1').bind(adminId,sellerId)
   ]);
   if(!(updated as {meta:{changes:number}}).meta.changes)
@@ -22,7 +22,7 @@ export async function changeContact(db:Database, sellerId:unknown, data:Record<s
     throw new RequestFailure('Informe um WhatsApp brasileiro com DDD e a preferência da vitrine.');
   const updated=await db.prepare(`UPDATE marketplace_sellers SET
     verified_whatsapp=CASE WHEN whatsapp=? THEN verified_whatsapp ELSE NULL END,
-    contact_code=CASE WHEN whatsapp=? THEN contact_code ELSE lower(hex(randomblob(4))) END,
+    contact_code=CASE WHEN whatsapp=? THEN contact_code ELSE lower(hex(randomblob(4)))||':'||(unixepoch()+604800) END,
     whatsapp=?,profile_contact=? WHERE id=? AND COALESCE(whatsapp,'')=? AND status!='suspended'`)
     .bind(phone,phone,phone,Number(data.profileContact),sellerId,data.previousWhatsapp).run();
   if(!updated.meta.changes)throw new RequestFailure('Seu contato mudou. Atualize a página.',409);
