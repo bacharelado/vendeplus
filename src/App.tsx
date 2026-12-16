@@ -12,6 +12,7 @@ import {filterListings} from './lib/catalog.mjs';
 import {formatBRL} from './lib/pricing.mjs';
 import {fetchCatalogPage,fetchListing,type CatalogState} from './lib/api';
 import {ROUTES,MOBILE_NAV,readRoute,listingHref,sellerHref} from './lib/routes.mjs';
+import {SUPPORT_NOTIFY_URL} from './lib/support.mjs';
 
 function Modal({title,children,onClose}:{title:string;children:ReactNode;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
@@ -93,7 +94,7 @@ export function App(){
     setDialog({title:copied?'Link copiado':'Compartilhar anúncio',content:<><p>{copied?'Envie o endereço para quem pode se interessar.':'Selecione o endereço abaixo para copiar e enviar.'}</p><label className="share-label">Link do anúncio<input readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label></>});
   };
   useEffect(()=>{const reload=()=>{if(document.visibilityState==='visible'&&['inicio','anuncio'].includes(route.name))setRefresh(value=>value+1)};document.addEventListener('visibilitychange',reload);return ()=>document.removeEventListener('visibilitychange',reload)},[route.name]);
-  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>A vitrine está começando a ganhar vida. Publique o primeiro anúncio e ajude outras pessoas da cidade a encontrar o que precisam.</p><a className="button primary" href={ROUTES.publish}>Quero ser um dos primeiros</a><button type="button" className="button outline" onClick={()=>document.getElementById('como-comprar')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver como funciona</button></Empty>;
+  const catalogContent=()=>catalog.kind==='loading'?<div className="catalog-loading" role="status"><span className="spinner"/>Buscando anúncios…</div>:catalog.kind==='unavailable'?<Empty title="Não foi possível carregar os anúncios"><p>Tente novamente em alguns instantes.</p><button className="button outline" onClick={()=>setRefresh(v=>v+1)}>Tentar novamente</button></Empty>:filtered.length?<div className="product-grid">{filtered.map(item=><ListingCard key={item.id} listing={item}/>)}</div>:browsing?<Empty title="Nenhum anúncio encontrado" icon="search"><p>Experimente outra busca ou explore todas as categorias.</p><button className="button outline" onClick={reset}>Ver todos os anúncios</button></Empty>:<Empty title="Ainda não há anúncios disponíveis" icon="search"><p>A vitrine está começando a ganhar vida. Publique o primeiro anúncio e ajude outras pessoas da cidade a encontrar o que precisam.</p><a className="button primary" href={ROUTES.publish}>Quero ser um dos primeiros</a><a className="button outline" href={SUPPORT_NOTIFY_URL} target="_blank" rel="noopener noreferrer">Quero ser avisado quando tiver anúncio</a><button type="button" className="button outline" onClick={()=>document.getElementById('como-comprar')?.scrollIntoView({behavior:'smooth',block:'start'})}>Ver como funciona</button></Empty>;
   return <div className="app dark">
     <a href="#conteudo" className="skip-link" onClick={e=>{e.preventDefault();mainRef.current?.focus()}}>Pular para o conteúdo</a>
     <header className="topbar buyer-header"><div className="container header-row"><a className="brand" href={ROUTES.home} aria-label="VENDE+ ITA — início">VENDE<span>+</span><small className="brand-region">ITA</small></a><nav aria-label="Menu principal"><a href={ROUTES.home} onClick={e=>{e.preventDefault();browse()}} aria-current={route.name==='inicio'?'page':undefined}>Ver anúncios</a><a href={ROUTES.account} aria-current={route.name==='area'?'page':undefined}>Minha área</a></nav><a href={ROUTES.publish} className="button primary seller-cta"><Icon name="plus"/>Anunciar</a></div></header>
@@ -103,13 +104,13 @@ export function App(){
         <section className="discover-hero" aria-label="Encontre no VENDE+">
           <div className="discover-hero-copy">
             <span className="discover-eyebrow"><Icon name="pin"/> MARKETPLACE VENDE+ · ITACOATIARA</span>
-            <h1>Sua próxima compra começa<span> perto de você.</span></h1>
-            {isLaunch?<p>Anúncios de todos os bairros de Itacoatiara, com negociação direta pelo WhatsApp de quem vende.</p>:<p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>}
-            <label className="simple-market-search discover-search">
+            {isLaunch?<h1>Seja o primeiro a anunciar<span> em Itacoatiara.</span></h1>:<h1>Sua próxima compra começa<span> perto de você.</span></h1>}
+            {isLaunch?<p>A vitrine do VENDE+ está começando e ainda não tem anúncios. Publique o seu e receba interessados direto no seu WhatsApp, sem pagar nada para anunciar.</p>:<p>Encontre produtos e serviços anunciados em todos os bairros de Itacoatiara. Explore sem criar conta e converse diretamente com quem anuncia pelo WhatsApp.</p>}
+            {catalog.kind==='ready'&&catalog.listings.length>0&&<label className="simple-market-search discover-search">
               <Icon name="search"/>
               <input name="q" type="search" aria-label="Buscar anúncios" placeholder="O que você está procurando?" value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())setCategory('Todas')}} autoComplete="off"/>
               {query&&<button type="button" aria-label="Limpar busca" title="Limpar busca" onClick={()=>setQuery('')}><Icon name="close"/></button>}
-            </label>
+            </label>}
           </div>
           <aside className="discover-hero-panel" aria-label="Por que usar o VENDE+">
             <span className="discover-panel-kicker">COLOQUE SEU NEGÓCIO NA VITRINE LOCAL</span>
@@ -119,7 +120,7 @@ export function App(){
           </aside>
         </section>
 
-        {!(catalog.kind==='ready'&&catalog.listings.length===0)&&<section className="market-categories" aria-labelledby="market-categories-title">
+        {catalog.kind==='ready'&&catalog.listings.length>0&&<section className="market-categories" aria-labelledby="market-categories-title">
           <div className="market-categories-heading"><h2 id="market-categories-title">Explore por categoria</h2><span>Encontre o que procura mais rápido</span></div>
           <div className="market-chip-row" role="group" aria-label="Categorias dos anúncios">
             <button type="button" className="market-chip" aria-pressed={category==='Todas'} onClick={()=>{setCategory('Todas');document.getElementById('ofertas')?.scrollIntoView({behavior:'smooth',block:'start'})}}><span className="market-chip-symbol">✦</span> Todos</button>
@@ -135,13 +136,13 @@ export function App(){
               {(browsing||sortOrder!=='recentes')&&<button type="button" className="market-reset" onClick={reset}>Ver tudo <Icon name="close"/></button>}
             </div>
           </div>
-          <div className="catalog-controls">
+          {!isLaunch&&<div className="catalog-controls">
             <p className="catalog-context">{query.trim()?<>Resultados para <strong>“{query.trim()}”</strong></>:'Explore as ofertas de Itacoatiara'}{category!=='Todas'&&<> · {category}</>}</p>
             {catalog.listings.length>=6&&<div className="catalog-selects">
               <label><span>Bairro</span><select value={neighborhood} onChange={e=>setNeighborhood(e.target.value)}><option value="Todos">Todos os bairros</option>{neighborhoodFilterOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
               <label><span>Ordenar por</span><select value={sortOrder} onChange={e=>setSortOrder(e.target.value as 'recentes'|'menor'|'maior')}><option value="recentes">Mais recentes</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option></select></label>
             </div>}
-          </div>
+          </div>}
           {nextCursor&&<p className="catalog-page-hint">A busca e a ordenação consideram os {catalog.listings.length} anúncios carregados. Use “Ver mais anúncios” para ampliar os resultados.</p>}
           <div className={sparse?'market-showcase market-showcase--sparse'+(filtered.length===1?' market-showcase--single':''):'market-showcase'}>
             {catalogContent()}
