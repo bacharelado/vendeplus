@@ -47,3 +47,9 @@ test('identificadores malformados não abrem outro anúncio nem um formulário n
     assert.deepEqual(readRoute(hash),{name:'indisponivel'});
   }
 });
+
+test('página Nossa história tem rota própria',()=>{
+  assert.equal(ROUTES.history,'#historia');
+  assert.deepEqual(readRoute(ROUTES.history),{name:'historia'});
+  assert.deepEqual(readRoute('#historia'),{name:'historia'});
+});

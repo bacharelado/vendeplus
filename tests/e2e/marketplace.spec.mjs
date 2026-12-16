@@ -622,6 +622,20 @@ test('rodapé aponta para o Instagram público atual do criador',async({page})=>
   await expect(page.locator('footer a[href="https://www.instagram.com/euuheliooaq"]')).toHaveCount(0);
 });
 
+test('rodapé leva à Nossa história com a fundação oficial',async({page})=>{
+  await catalog(page);
+  await page.goto('/');
+  await page.locator('footer').getByRole('link',{name:'Nossa história',exact:true}).click();
+  await expect(page).toHaveURL(/#historia$/);
+  await expect(page).toHaveTitle(/Nossa história \| VENDE\+/);
+  await expect(page.getByRole('heading',{name:'Nossa história',exact:true})).toBeVisible();
+  await expect(page.locator('main')).toContainText('Fundação: noite de 6 de novembro de 2026, em Itacoatiara-AM.');
+  await expect(page.locator('main')).toContainText('Hélio Tavares Lima');
+  await expect(page.locator('main')).toContainText('Compre e venda na sua cidade.');
+  await expect(page.getByRole('heading',{name:'Linha do tempo',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+});
+
 test('resposta perdida após a gravação confirma a foto pelo recibo do anúncio',async({page})=>{
  await catalog(page);await seller(page);let receipt='',uploads=0;
  await page.route('**/api/media-upload?listingId=123',async route=>{
