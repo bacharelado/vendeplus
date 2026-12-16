@@ -345,3 +345,35 @@ test('M4: login de admin expira em 12 horas e login comum continua em 7 dias',as
  const sellerLogin=await h.request('login','POST',registration('ttl-seller@example.invalid'));
  assert.equal(sellerLogin.status,200);assert.match(sellerLogin.cookie,/Max-Age=604800/);
 });
+
+test('M3: tentativas de cadastro nao travam o login da vitima',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ assert.equal(owner.status,201);
+ for(let i=0;i<9;i++)assert.equal((await h.request('register','POST',registration())).status,409);
+ assert.equal((await h.request('register','POST',registration())).status,429);
+ const login=await h.request('login','POST',registration());
+ assert.equal(login.status,200,'login nao pode herdar o limite do cadastro');
+});
+test('M7: troca de WhatsApp exige senha atual',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ const change={whatsapp:'5592999999999',previousWhatsapp:registration().whatsapp,profileContact:false};
+ assert.equal((await h.request('contact','PATCH',change,owner.cookie)).status,401);
+ assert.equal((await h.request('contact','PATCH',{...change,password:'senha errada longa'},owner.cookie)).status,401);
+ assert.equal(h.sqlite.prepare('SELECT whatsapp FROM marketplace_sellers WHERE id=?').get(owner.body.account.id).whatsapp,registration().whatsapp);
+ assert.equal((await h.request('contact','PATCH',{...change,password:registration().password},owner.cookie)).status,200);
+ const row=h.sqlite.prepare('SELECT whatsapp,contact_code FROM marketplace_sellers WHERE id=?').get(owner.body.account.id);
+ assert.equal(row.whatsapp,'5592999999999');
+ assert.match(row.contact_code,/^[a-f0-9]{8}:\d+$/);
+ assert(Number(row.contact_code.split(':')[1])>Math.floor(Date.now()/1000),'codigo novo nasce com validade futura');
+});
+test('M6: codigo de confirmacao expirado e recusado e perfil gera codigo novo',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin-m6@example.invalid'));
+ h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
+ const past=Math.floor(Date.now()/1000)-60;
+ h.sqlite.prepare('UPDATE marketplace_sellers SET contact_code=? WHERE id=?').run('abcd1234:'+past,owner.body.account.id);
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id+'/contact','POST',{confirmContact:true,whatsapp:registration().whatsapp,code:'abcd1234'},admin.cookie)).status,409);
+ const profile=await h.request('profile','GET',undefined,owner.cookie);
+ assert.match(profile.body.profile.contactCode,/^[a-f0-9]{8}$/);
+ assert.notEqual(profile.body.profile.contactCode,'abcd1234');
+ assert.equal((await h.request('admin/sellers/'+owner.body.account.id+'/contact','POST',{confirmContact:true,whatsapp:registration().whatsapp,code:profile.body.profile.contactCode},admin.cookie)).status,200);
+});

@@ -143,8 +143,8 @@ export async function handleAccount(context:Context){
   if((path==='/register'||path==='/login')&&request.method==='POST'){
    const email=text(data.email,5,254).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Failure('Informe um e-mail válido.');
    const password=typeof data.password==='string'?data.password:'';if(password.length<8||password.length>128)throw new Failure('Use uma senha entre 8 e 128 caracteres.');
-   await rate(db,`auth-ip:${request.headers.get('CF-Connecting-IP')||'unknown'}`,20);
-   await rate(db,`auth-email:${email}`,10);
+   await rate(db,`auth-ip:${path}:${request.headers.get('CF-Connecting-IP')||'unknown'}`,20);
+   await rate(db,`auth-email:${path}:${email}`,10);
    const token=randomBytes(32).toString('hex');
    if(path==='/register'){
     const name=text(data.name,2,80),whatsapp=normalizeWhatsapp(data.whatsapp),neighborhood=validNeighborhood(data.neighborhood);
@@ -156,7 +156,7 @@ export async function handleAccount(context:Context){
     const accountInsert=schema
      ?db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood,email_verified_at) VALUES (?,?,?,?,NULL)').bind(id,email,encoded,neighborhood)
      :db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood);
-    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4))))').bind(id,name,whatsapp),accountInsert,sessionStatement(db,id,token)])}
+    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800))').bind(id,name,whatsapp),accountInsert,sessionStatement(db,id,token)])}
     catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
     let emailVerification:{required:boolean;sent:boolean;configured:boolean}={required:schema,sent:false,configured:emailConfigured(env)};
     if(schema){
@@ -208,11 +208,16 @@ export async function handleAccount(context:Context){
    return reply({id,status},201);
   }
   if(path==='/profile'&&request.method==='GET'){
-   await db.prepare("UPDATE marketplace_sellers SET contact_code=lower(hex(randomblob(4))) WHERE id=? AND contact_code IS NULL AND verified_whatsapp IS NOT whatsapp").bind(account.id).run();
-   const profile=await db.prepare("SELECT s.display_name AS name,s.whatsapp,s.contact_code AS contactCode,s.profile_contact AS profileContact,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,a.neighborhood,COALESCE(p.bio,'') AS bio,p.slug,COALESCE(p.seller_type,'person') AS sellerType,COALESCE(p.business_name,'') AS businessName,p.avatar_url AS avatarUrl,p.cover_url AS coverUrl FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?").bind(account.id).first();
+   await db.prepare("UPDATE marketplace_sellers SET contact_code=lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800) WHERE id=? AND verified_whatsapp IS NOT whatsapp AND (contact_code IS NULL OR instr(contact_code,':')=0 OR CAST(substr(contact_code,10) AS INTEGER)<=unixepoch())").bind(account.id).run();
+   const profile=await db.prepare("SELECT s.display_name AS name,s.whatsapp,substr(s.contact_code,1,8) AS contactCode,s.profile_contact AS profileContact,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,a.neighborhood,COALESCE(p.bio,'') AS bio,p.slug,COALESCE(p.seller_type,'person') AS sellerType,COALESCE(p.business_name,'') AS businessName,p.avatar_url AS avatarUrl,p.cover_url AS coverUrl FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?").bind(account.id).first();
    return reply({profile});
   }
   if(path==='/contact'&&request.method==='PATCH'){
+   const password=typeof data.password==='string'?data.password:'';
+   if(password.length<8||password.length>128)throw new Failure('Confirme sua senha para trocar o WhatsApp.',401);
+   await rate(db,'contact:'+account.id,8);
+   const row=await db.prepare('SELECT password_hash FROM marketplace_accounts WHERE id=?').bind(account.id).first();
+   if(!row||!await passwordMatches(password,String(row.password_hash)))throw new Failure('Confirme sua senha para trocar o WhatsApp.',401);
    await changeContact(db,account.id,data);
    return reply({ok:true});
   }
