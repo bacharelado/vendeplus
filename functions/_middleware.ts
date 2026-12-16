@@ -16,7 +16,8 @@ export async function onRequest({request, next}: PagesContext): Promise<Response
   try {
     response = await next();
     // An unknown API route must not be mistaken for a successful HTML page.
-    if (api && response.headers.get('Content-Type')?.includes('text/html')) {
+    // Exceção: a página de confirmação de e-mail é HTML legítimo da API.
+    if (api && url.pathname !== '/api/account/verify-email' && response.headers.get('Content-Type')?.includes('text/html')) {
       response = Response.json({error: 'Recurso não encontrado.'}, {status: 404});
     }
   } catch {
