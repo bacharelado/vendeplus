@@ -44,7 +44,10 @@ test('vitrine pública não contém avisos de demonstração nem anúncios inven
   await expect(page.locator('body')).toContainText('Itacoatiara');
   await expect(page.getByRole('heading',{name:'O que estão anunciando por aqui'})).toBeVisible();
   await expect(page.locator('.buyer-hero, .category-section, .filters')).toHaveCount(0);
-  await expect(page.getByRole('searchbox',{name:'Buscar anúncios'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Seja o primeiro a anunciar/})).toBeVisible();
+  await expect(page.getByRole('searchbox',{name:'Buscar anúncios'})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Explore por categoria'})).toHaveCount(0);
+  await expect(page.getByRole('link',{name:'Quero ser avisado quando tiver anúncio'})).toHaveAttribute('href',/wa\.me\/559281660856/);
   await expect(page.locator('.listing-card')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/demonstração|simulação|fictício|Vendedor de demonstração/i);
   await expect(page.getByRole('heading',{name:'Ainda não há anúncios disponíveis'})).toBeVisible();
