@@ -11,6 +11,7 @@
 - Upload autenticado, validação e reprocessamento da imagem, cotas e verificação de propriedade. A entrega depende de anúncio publicado e vendedor não suspenso.
 - Limites persistentes para autenticação, publicação, fotos e denúncias. Denúncias inválidas não entram na fila e a leitura de corpos excessivos é interrompida.
 - Administração (M4): sessão de administrador dura 12 horas a partir do login (contas comuns, 7 dias). Suspender/reativar vendedor, remover anúncio e decidir denúncia com suspensão ou remoção exigem redigitar a senha do administrador (reauth, com limite de 10 tentativas a cada 15 minutos); cookie roubado sozinho não executa essas ações. Arquivar denúncia, publicar/rejeitar oferta em revisão e confirmar WhatsApp pelo código não pedem reauth. Leituras administrativas (lista de vendedores com e-mail/WhatsApp) continuam só com a sessão — risco residual até o MFA. Sessões de administrador abertas antes desta mudança mantêm a validade antiga até expirar ou até sair e entrar de novo.
+- Verificação de e-mail (M5, preparada em draft): token de 48 horas de uso único guardado por hash, envio pela Brevo (plano gratuito) com chave só em segredo da Cloudflare, reenvio limitado e degradação sem quebrar cadastro quando não configurado. Migration 0009 e ativação exigem aprovação; ver `docs/EMAIL-VERIFICACAO.md`.
 - Alteração de senha encerra as outras sessões. A recuperação por e-mail foi retirada; o login oferece suporte no WhatsApp, sem redefinição automática ou envio de dados da conta.
 
 ## Verificação

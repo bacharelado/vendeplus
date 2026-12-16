@@ -14,7 +14,7 @@ import {SUPPORT_WHATSAPP_URL,SUPPORT_WHATSAPP_NUMBER} from '../lib/support.mjs';
 import {accountApi} from '../lib/account-api';
 import {AdminPanel} from './admin/AdminPanel';
 
-type Account={id:string;name:string;email:string;neighborhood:string;role:'seller'|'admin';status:string;whatsapp?:string};
+type Account={id:string;name:string;email:string;neighborhood:string;role:'seller'|'admin';status:string;whatsapp?:string;emailVerified?:number;emailVerificationAvailable?:number};
 type Offer={id:number;title:string;description:string;priceCents:number|null;status:string;fulfillment:string;category:string;condition:string;neighborhood?:string;seller?:string;whatsapp?:string;sellerStatus?:string;image?:string;photoVersion?:string;contactVerified?:number;videoId?:string|null};
 const statuses:Record<string,string>={pending:'Em verificação',published:'Publicado',paused:'Pausado',sold:'Vendido',rejected:'Não aprovado',removed:'Removido'};
 export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,startNew=false,view='area',draftId,editId}:{draft?:Draft;admin?:boolean;initialPhoto?:File|null;startNew?:boolean;view?:'entrar'|'area'|'publicar';draftId?:string;editId?:number}){
@@ -61,7 +61,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
   const whatsapp=normalizeWhatsapp(data.whatsapp);
   if(register&&!whatsapp){setError('Informe um WhatsApp brasileiro com DDD.');return}
-  void execute(async()=>{const value=await accountApi(register?'register':'login','POST',{...data,...(register?{whatsapp}:{}),acceptContact:data.acceptContact==='on'});form.reset();setReadyAccount(null);setAccount(value.account);setRegister(false);setNotice(register?'Conta criada. Você já pode anunciar. Seu contato ainda não foi verificado.':'Você entrou na sua conta.')});
+  void execute(async()=>{const value=await accountApi(register?'register':'login','POST',{...data,...(register?{whatsapp}:{}),acceptContact:data.acceptContact==='on'});form.reset();setReadyAccount(null);setAccount(value.account);setRegister(false);setNotice(register?(value.emailVerification?.sent?'Conta criada. Enviamos um e-mail para você confirmar seu endereço. Confira também o spam.':'Conta criada. A confirmação de e-mail ficou pendente; você pode reenviar em Minha área.'):'Você entrou na sua conta.')});
  };
  const submit=(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
@@ -124,6 +124,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     <Button disabled={busy} type="submit">{busy?'Aguarde…':register?'Criar minha conta':'Entrar na minha conta'}</Button>
 
    </form>:<>
+   {Number(account.emailVerified??1)!==1&&<div className="account-notice" role="status"><p>Confirme seu e-mail para concluir a verificação da conta. Sem isso, seus anúncios não entram na vitrine.</p><Button variant="outline" disabled={busy} onClick={()=>void execute(async()=>{const result=await accountApi('resend-email-verification','POST',{});setNotice(result.message||'E-mail de confirmação enviado.')})}>Reenviar e-mail de confirmação</Button></div>}
    <div className="account-toolbar"><span>{account.email} · {account.neighborhood}</span><button className="button outline" disabled={busy} onClick={()=>void execute(async()=>{await accountApi('logout','POST',{});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Você saiu da conta.')})}>Sair</button></div>
    {view!=='publicar'&&!admin&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);void execute(async()=>{await accountApi('password','POST',{oldPassword:String(data.get('oldPassword')||''),newPassword:String(data.get('newPassword')||'')});form.reset();setNotice('Senha alterada e outras sessões encerradas.')})}}>
      <details><summary>Segurança da conta — alterar minha senha</summary><div className="password-fields"><label>Senha atual<input type="password" name="oldPassword" required minLength={8} maxLength={128} autoComplete="current-password"/></label><label>Nova senha<input type="password" name="newPassword" required minLength={8} maxLength={128} autoComplete="new-password"/></label><button className="button outline" disabled={busy}>Alterar senha</button></div></details>

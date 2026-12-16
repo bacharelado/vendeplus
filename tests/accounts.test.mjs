@@ -10,7 +10,7 @@ function harness(){
 }
 const registration=(email='owner@example.invalid')=>({name:'Conta de teste',email,password:'Senha longa para teste 2026!',whatsapp:'5592000000000',neighborhood:'Poranga II',acceptContact:true,role:'admin',status:'approved'});
 const offer=(requestId=crypto.randomUUID())=>({requestId,title:'Item privado de teste',description:'Item para testar a revisão e as permissões.',priceCents:5000,category:'Casa',condition:'Usado',fulfillment:'Retirada combinada',neighborhood:'Poranga II',status:'published',seller_id:'other'});
-function approveSeller(h,id){h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(id)}
+function approveSeller(h,id){h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(id);h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(id)}
 
 test('senha usa salt individual e scrypt; senha errada é recusada',async()=>{const a=await passwordHash('Senha de teste longa');const b=await passwordHash('Senha de teste longa');assert.notEqual(a,b);assert(await passwordMatches('Senha de teste longa',a));assert.equal(await passwordMatches('outra senha de teste',a),false)});
 test('cadastro real persiste, não permite escalar privilégios e cookie é protegido',async()=>{
@@ -44,6 +44,7 @@ test('somente admin revisa vendedor e anúncio, deixando trilha no banco',async(
  assert.equal((await h.request(`moderation/${id}`,'POST',{status:'published'},admin.cookie)).status,409);
  assert.equal((await h.request(`moderation/${id}/seller`,'POST',{},admin.cookie)).status,400);
  assert.equal((await h.request(`moderation/${id}/seller`,'POST',{confirmContact:true,whatsapp:registration().whatsapp,code:(await h.request('profile','GET',undefined,owner.cookie)).body.profile.contactCode},admin.cookie)).status,200);
+ h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(owner.body.account.id);
  assert.equal((await h.request(`moderation/${id}`,'POST',{status:'published'},admin.cookie)).status,200);assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
  assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_seller_reviews').get().n,1);assert.equal(h.sqlite.prepare('SELECT count(*) AS n FROM marketplace_moderation_log').get().n,1);
  assert.equal((await h.request('listings/'+id,'PATCH',{status:'sold'},owner.cookie)).status,200);assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);

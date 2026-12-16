@@ -78,7 +78,10 @@ function pending(steps,schema,rebuilt=new Map()){
   if(!existing)return true;
   const target=rebuildDefs.get(base);
   if(!target)return false;
-  return JSON.stringify(definitions(existing.sql))!==JSON.stringify(target);
+  // Colunas adicionadas por migrações posteriores à reconstrução não a invalidam:
+  // basta o alvo estar contido no esquema atual.
+  const current=definitions(existing.sql);
+  return !target.every(def=>current.includes(def));
  };
  return steps.filter(step=>{
   if(step.kind==='pragma')return false;
@@ -95,7 +98,7 @@ function pending(steps,schema,rebuilt=new Map()){
    const rebuiltTarget=rebuilt.get(step.name);
    compatible=existing.type==='table'&&(
     required.every(def=>current.includes(def))||
-    (rebuiltTarget!==undefined&&JSON.stringify(current)===JSON.stringify(rebuiltTarget)));
+    (rebuiltTarget!==undefined&&rebuiltTarget.every(def=>current.includes(def))));
   }
   if(!compatible)throw Error('Esquema incompatível em '+step.name+(step.column?'.'+step.column:'')+'. Confira a cópia do banco.');
   return false;

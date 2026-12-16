@@ -8,11 +8,12 @@ import {moderateOffer} from './moderation.ts';
 import {managedPhotoKey,removeListingPhoto,type PhotoEnv} from './photo-cleanup.ts';
 import {readJson,RequestFailure as Failure} from './http.ts';
 import {consumeRateLimit} from './rate-limit.ts';
+import {emailConfigured,sendVerificationEmail,type EmailEnv} from './email-verification.ts';
 
 type Row=Record<string,unknown>;
 type Statement={bind:(...values:unknown[])=>Statement;first:()=>Promise<Row|null>;all:()=>Promise<{results:Row[]}>;run:()=>Promise<{meta:{changes:number}}>};
 export type Database={prepare:(query:string)=>Statement;batch:(statements:Statement[])=>Promise<unknown[]>};
-type Context={request:Request;env:PhotoEnv&{MARKETPLACE_DB?:Database};waitUntil?:(task:Promise<unknown>)=>void};
+type Context={request:Request;env:PhotoEnv&EmailEnv&{MARKETPLACE_DB?:Database};waitUntil?:(task:Promise<unknown>)=>void};
 const reservedSlugs=new Set(['admin','api','area','catalogo','entrar','inicio','publicar','suporte','vendeplus','vendedor']);
 const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'];
 function validNeighborhood(value:unknown){if(typeof value!=='string'||!value.trim()||value.trim().length>80)return '';return value.trim()}
@@ -49,12 +50,42 @@ async function requireAdminReauth(db:Database,account:Row,data:Row){
  const row=await db.prepare('SELECT password_hash FROM marketplace_accounts WHERE id=?').bind(account.id).first();
  if(!row||!await passwordMatches(password,String(row.password_hash)))throw new Failure('Senha de administrador incorreta.',401);
 }
-const accountFields='a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified';
-// A vitrine só pode receber anúncios de vendedores aprovados e com WhatsApp verificado.
-function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.contactVerified)===1}
+// M5: a migration 0009 é preparada e só entra com aprovação. Antes dela, o
+// código degrada: contas legadas contam como confirmadas e nada quebra.
+const emailSchemaCache=new WeakMap<object,Promise<boolean>>();
+function emailSchema(db:Database){
+ let cached=emailSchemaCache.get(db);
+ if(!cached){
+  cached=(async()=>{
+   const column=await db.prepare("SELECT name FROM pragma_table_info('marketplace_accounts') WHERE name='email_verified_at'").first();
+   const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='marketplace_email_verifications'").first();
+   return Boolean(column&&table);
+  })().catch(()=>false);
+  emailSchemaCache.set(db,cached);
+ }
+ return cached;
+}
+const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,'+(schema?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+(schema?'1':'0')+' AS emailVerificationAvailable';
+// A vitrine só pode receber anúncios de vendedores aprovados, com WhatsApp
+// verificado (A1) e, após a migration 0009, e-mail confirmado (M5).
+function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.contactVerified)===1&&Number(account.emailVerified??1)===1}
 export async function session(db:Database,request:Request){
  const token=tokenFrom(request);if(!token)return null;
- return db.prepare(`SELECT ${accountFields} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
+ const schema=await emailSchema(db);
+ return db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
+}
+const EMAIL_TOKEN_TTL_SECONDS=172800;
+async function issueEmailVerification(db:Database,env:EmailEnv,request:Request,accountId:string,email:string,name:string){
+ const token=randomBytes(32).toString('hex');
+ await db.batch([
+  db.prepare('UPDATE marketplace_email_verifications SET used_at=unixepoch() WHERE account_id=? AND used_at IS NULL').bind(accountId),
+  db.prepare('INSERT INTO marketplace_email_verifications(token_hash,account_id,email,expires_at) VALUES (?,?,?,unixepoch()+?)').bind(hash(token),accountId,email,EMAIL_TOKEN_TTL_SECONDS)
+ ]);
+ return sendVerificationEmail(env,{to:email,name,token,requestOrigin:new URL(request.url).origin});
+}
+function verificationPage(title:string,message:string,token=''){
+ const form=token?`<form method="post" action="/api/account/verify-email"><input type="hidden" name="token" value="${token}"><button type="submit" style="background:#128c4a;color:#fff;border:0;border-radius:10px;padding:14px 22px;font-size:17px;font-weight:700">Confirmar meu e-mail</button></form>`:'<p><a href="/#area">Ir para Minha área</a></p>';
+ return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — VENDE+ ITA</title></head><body style="font-family:system-ui,sans-serif;margin:0;padding:32px 20px;background:#f4fbf6;color:#17301f"><main style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px"><h1 style="font-size:24px">${title}</h1><p style="line-height:1.55">${message}</p>${form}</main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"}});
 }
 function sessionStatement(db:Database,id:string,token:string,ttlSeconds=SESSION_TTL_SECONDS){return db.prepare('INSERT INTO marketplace_sessions(token_hash,account_id,expires_at) VALUES (?,?,unixepoch()+?)').bind(hash(token),id,ttlSeconds)}
 function listingData(data:Row){
@@ -69,6 +100,35 @@ export async function handleAccount(context:Context){
  if(path==='/password-reset'||path.startsWith('/password-reset/'))return handlePasswordReset({request,path});
  if(!env.MARKETPLACE_DB)return reply({error:'Serviço temporariamente indisponível.'},503);
  const db=env.MARKETPLACE_DB;
+ if(path==='/verify-email'){
+  // GET só mostra a confirmação (scanner de e-mail não consome o token);
+  // quem confirma é o POST do botão, uso único, validade de 48 horas.
+  if(!(await emailSchema(db)))return verificationPage('Verificação indisponível','A confirmação automática de e-mail ainda não foi ativada. Fale com o suporte se precisar.');
+  if(request.method==='GET'){
+   const token=new URL(request.url).searchParams.get('token')||'';
+   if(!/^[a-f0-9]{64}$/.test(token))return verificationPage('Link inválido','Este link de confirmação não é válido. Entre na sua conta e peça um novo e-mail.');
+   return verificationPage('Confirme seu e-mail','Toque no botão para confirmar o e-mail da sua conta de vendedor no VENDE+ ITA.',token);
+  }
+  if(request.method==='POST'){
+   try{
+    await rate(db,`email-verify-ip:${request.headers.get('CF-Connecting-IP')||'unknown'}`,20);
+    const form=await request.formData();
+    const token=String(form.get('token')||'');
+    if(!/^[a-f0-9]{64}$/.test(token))throw new Failure('Link inválido.',400);
+    const row=await db.prepare('SELECT v.account_id AS accountId,v.email FROM marketplace_email_verifications v JOIN marketplace_accounts a ON a.id=v.account_id WHERE v.token_hash=? AND v.used_at IS NULL AND v.expires_at>unixepoch() AND a.email=v.email').bind(hash(token)).first();
+    if(!row)throw new Failure('Link inválido ou vencido.',400);
+    await db.batch([
+     db.prepare('UPDATE marketplace_accounts SET email_verified_at=COALESCE(email_verified_at,unixepoch()) WHERE id=?').bind(row.accountId),
+     db.prepare('UPDATE marketplace_email_verifications SET used_at=unixepoch() WHERE account_id=? AND used_at IS NULL').bind(row.accountId)
+    ]);
+    return verificationPage('E-mail confirmado','Pronto: seu e-mail está confirmado. Agora falta a aprovação do cadastro e a confirmação do WhatsApp para anunciar na vitrine.');
+   }catch(error){
+    if(error instanceof Failure&&error.status===429)return verificationPage('Muitas tentativas','Aguarde alguns minutos e tente de novo pelo link do e-mail.');
+    return verificationPage('Link inválido ou vencido','Este link não funciona mais. Entre na sua conta, em Minha área, e peça um novo e-mail de confirmação.');
+   }
+  }
+  return verificationPage('Método não permitido','Abra o link recebido no seu e-mail.');
+ }
  async function cleanupRemovedPhoto(id:number){
   try{
    const row=await db!.prepare("SELECT image_url AS image FROM marketplace_listings WHERE id=? AND status='removed'").bind(id).first();
@@ -92,7 +152,16 @@ export async function handleAccount(context:Context){
     const encoded=await passwordHash(password),id=crypto.randomUUID();
     try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood),sessionStatement(db,id,token)])}
     catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
-    return reply({account:await db.prepare(`SELECT ${accountFields} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first()},201,{'Set-Cookie':cookie(token)});
+    const schema=await emailSchema(db);
+    // Legado entra confirmado pelo DEFAULT 1 da migration 0009; cadastro novo
+    // nasce pendente: zera a confirmação logo após o insert, antes da resposta.
+    if(schema)await db.prepare('UPDATE marketplace_accounts SET email_verified_at=NULL WHERE id=?').bind(id).run();
+    let emailVerification:{required:boolean;sent:boolean;configured:boolean}={required:schema,sent:false,configured:emailConfigured(env)};
+    if(schema){
+     try{const sent=await issueEmailVerification(db,env,request,id,email,name);emailVerification={required:true,sent:sent.sent,configured:sent.configured}}
+     catch{console.error('VENDEPLUS_EMAIL_VERIFICATION_PENDING',{accountId:id})}
+    }else console.error('VENDEPLUS_EMAIL_MIGRATION_PENDING',{accountId:id});
+    return reply({account:await db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first(),emailVerification},201,{'Set-Cookie':cookie(token)});
    }
    const credentials=await db.prepare('SELECT a.id,a.password_hash,a.role,s.status FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.email=?').bind(email).first();
    const dummy='scrypt-16384-8-5$00000000000000000000000000000000$'+'0'.repeat(64);
@@ -104,6 +173,13 @@ export async function handleAccount(context:Context){
   }
   if(path==='/logout'&&request.method==='POST'){await db.prepare('DELETE FROM marketplace_sessions WHERE token_hash=?').bind(hash(tokenFrom(request))).run();return reply({ok:true},200,{'Set-Cookie':cookie('',0)})}
   const account=await session(db,request);if(!account)throw new Failure('Entre na sua conta para continuar.',401);
+  if(path==='/resend-email-verification'&&request.method==='POST'){
+   if(Number(account.emailVerified)===1)return reply({ok:true,alreadyVerified:true,sent:false,configured:emailConfigured(env)});
+   if(!(await emailSchema(db)))return reply({ok:false,configured:false,message:'A confirmação automática de e-mail ainda não foi ativada.'},503);
+   await rate(db,'email-resend:'+account.id,3);
+   const sent=await issueEmailVerification(db,env,request,String(account.id),String(account.email),String(account.name||''));
+   return reply({ok:sent.sent,sent:sent.sent,configured:sent.configured,message:sent.sent?'E-mail de confirmação enviado. Confira sua caixa de entrada e o spam.':'O envio de e-mail ainda não está configurado. Sua conta ficou registrada como pendente.'},sent.sent?200:503);
+  }
   if(path==='/listings'&&request.method==='GET'){
    const result=await db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,l.category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all();
    return reply({listings:result.results.map(({storedImage,...offer})=>({...offer,image:managedPhotoKey(storedImage,new URL(request.url).origin)?'/api/media/owner-'+offer.id+'?v='+(offer.photoVersion||'original'):storedImage||null}))});
@@ -210,6 +286,7 @@ export async function handleAccount(context:Context){
    const photos=(await db.prepare('SELECT id,image_url AS image FROM marketplace_listings WHERE seller_id=? AND image_url IS NOT NULL').bind(account.id).all()).results;
    const profile=await db.prepare('SELECT avatar_url AS avatar,cover_url AS cover FROM marketplace_seller_profiles WHERE seller_id=?').bind(account.id).first();
    const resetTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='marketplace_password_resets'").first();
+   const verificationSchema=await emailSchema(db);
    await db.batch([
     db.prepare('DELETE FROM marketplace_reports WHERE listing_id IN (SELECT id FROM marketplace_listings WHERE seller_id=?)').bind(account.id),
     db.prepare('DELETE FROM marketplace_seller_reports WHERE seller_id=?').bind(account.id),
@@ -220,6 +297,7 @@ export async function handleAccount(context:Context){
     db.prepare('DELETE FROM marketplace_listings WHERE seller_id=?').bind(account.id),
     db.prepare('DELETE FROM marketplace_seller_profiles WHERE seller_id=?').bind(account.id),
     ...(resetTable?[db.prepare('DELETE FROM marketplace_password_resets WHERE account_id=?').bind(account.id)]:[]),
+    ...(verificationSchema?[db.prepare('DELETE FROM marketplace_email_verifications WHERE account_id=?').bind(account.id)]:[]),
     db.prepare('DELETE FROM marketplace_sessions WHERE account_id=?').bind(account.id),
     db.prepare('DELETE FROM marketplace_accounts WHERE id=?').bind(account.id),
     db.prepare('DELETE FROM marketplace_sellers WHERE id=?').bind(account.id)
@@ -231,8 +309,9 @@ export async function handleAccount(context:Context){
   }
   if(path==='/admin/sellers'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
-    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id ORDER BY a.created_at DESC LIMIT 200").all();
-    return reply({sellers:items.results});
+    const schema=await emailSchema(db);
+    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id ORDER BY a.created_at DESC LIMIT 200").all();
+    return reply({sellers:items.results,emailVerification:{available:schema,configured:emailConfigured(env)}});
   }
   if(path==='/admin/listings'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
@@ -312,11 +391,13 @@ export async function handleAccount(context:Context){
     if(!['published','rejected'].includes(String(data.status)))throw new Failure('Decisão inválida.');
     const id=Number(target[1]);
     const listing=await db.prepare("SELECT seller_id FROM marketplace_listings WHERE id=? AND status='pending'").bind(id).first();if(!listing)throw new Failure('Anúncio pendente não encontrado.',404);
+    const schema=await emailSchema(db);
+    const emailGate=schema?" AND EXISTS (SELECT 1 FROM marketplace_accounts a WHERE a.id=marketplace_listings.seller_id AND a.email_verified_at IS NOT NULL)":"";
     const [updated]=await db.batch([
-     db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='pending' AND (?='rejected' OR EXISTS (SELECT 1 FROM marketplace_sellers s WHERE s.id=marketplace_listings.seller_id AND s.status='approved' AND s.verified_whatsapp=s.whatsapp))").bind(data.status,id,data.status),
+     db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='pending' AND (?='rejected' OR (EXISTS (SELECT 1 FROM marketplace_sellers s WHERE s.id=marketplace_listings.seller_id AND s.status='approved' AND s.verified_whatsapp=s.whatsapp)"+emailGate+"))").bind(data.status,id,data.status),
      db.prepare("INSERT INTO marketplace_moderation_log(admin_id,listing_id,action) SELECT ?,?,? WHERE changes()=1").bind(account.id,id,data.status)
     ]);
-    if(!(updated as {meta:{changes:number}}).meta.changes)throw new Failure('Confira o contato do vendedor e a situação atual do anúncio.',409);
+    if(!(updated as {meta:{changes:number}}).meta.changes)throw new Failure('Confira o e-mail, o contato do vendedor e a situação atual do anúncio.',409);
     return reply({ok:true});
    }
   }
