@@ -150,14 +150,12 @@ export async function handleAccount(context:Context){
     const name=text(data.name,2,80),whatsapp=normalizeWhatsapp(data.whatsapp),neighborhood=validNeighborhood(data.neighborhood);
     if(!whatsapp||!neighborhood||data.acceptContact!==true)throw new Failure('Informe o bairro, um WhatsApp brasileiro com DDD e autorize sua divulgação nos anúncios aprovados.');
     const encoded=await passwordHash(password),id=crypto.randomUUID();
+    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800))').bind(id,name,whatsapp),db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood),sessionStatement(db,id,token)])}
+    catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
     const schema=await emailSchema(db);
     // Legado entra confirmado pelo DEFAULT 1 da migration 0009; cadastro novo
-    // nasce pendente (NULL explícito). Sem a migration, insert antigo intacto.
-    const accountInsert=schema
-     ?db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood,email_verified_at) VALUES (?,?,?,?,NULL)').bind(id,email,encoded,neighborhood)
-     :db.prepare('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES (?,?,?,?)').bind(id,email,encoded,neighborhood);
-    try{await db.batch([db.prepare('INSERT INTO marketplace_sellers(id,display_name,whatsapp,contact_code) VALUES (?,?,?,lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800))').bind(id,name,whatsapp),accountInsert,sessionStatement(db,id,token)])}
-    catch(error){if(await db.prepare('SELECT id FROM marketplace_accounts WHERE email=?').bind(email).first())throw new Failure('Não foi possível cadastrar com esse e-mail. Tente entrar na sua conta.',409);throw error}
+    // nasce pendente: zera a confirmação logo após o insert, antes da resposta.
+    if(schema)await db.prepare('UPDATE marketplace_accounts SET email_verified_at=NULL WHERE id=?').bind(id).run();
     let emailVerification:{required:boolean;sent:boolean;configured:boolean}={required:schema,sent:false,configured:emailConfigured(env)};
     if(schema){
      try{const sent=await issueEmailVerification(db,env,request,id,email,name);emailVerification={required:true,sent:sent.sent,configured:sent.configured}}
