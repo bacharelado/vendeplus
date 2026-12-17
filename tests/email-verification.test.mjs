@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {database} from './helpers/database.mjs';
 import {handleAccount} from '../functions/_shared/account.ts';
 import {sendVerificationEmail} from '../functions/_shared/email-verification.ts';
@@ -103,4 +104,10 @@ test('sendVerificationEmail sem configuração não chama a rede',async()=>{
  const result=await sendVerificationEmail({},{to:'a@example.invalid',name:'A',token:'a'.repeat(64),requestOrigin:'https://vendeplus.pages.dev'},async()=>{called=true;return new Response('{}')});
  assert.deepEqual(result,{sent:false,configured:false,reason:'not_configured'});
  assert.equal(called,false);
+});
+
+test('aviso de e-mail pendente orienta espera e caixa de spam',()=>{
+ const sellerArea=readFileSync(new URL('../src/components/SellerArea.tsx',import.meta.url),'utf8');
+ assert.match(sellerArea,/Pode levar até 2 minutos para chegar — confira também a caixa de spam/);
+ assert.match(sellerArea,/Reenviar e-mail de confirmação/);
 });
