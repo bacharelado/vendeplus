@@ -74,6 +74,13 @@
 .admin-history-toggle{justify-self:start}
 .admin-history{margin-top:2px}
 
+/* Publicados sozinhos: conferência somente leitura, sem decisão pendente. */
+.admin-auto-published-row{display:flex;align-items:flex-start;gap:14px}
+.admin-auto-published-row>div{flex:1;min-width:0}
+.admin-auto-published-row strong{overflow-wrap:anywhere}
+.admin-auto-published-row p{margin:4px 0 0;color:var(--muted);font-size:.82rem;line-height:1.55;overflow-wrap:anywhere}
+.admin-auto-published-row .admin-badge{flex:none}
+
 /* Todos os anúncios: fechado por padrão, é zona de remoção. */
 .admin-all-listings summary{display:flex;align-items:center;min-height:48px;font-family:Manrope,system-ui,sans-serif;font-size:1.05rem;font-weight:700}
 .admin-all-listings-list{margin-top:14px}
@@ -96,6 +103,8 @@
  .admin-seller-tools{grid-template-columns:1fr}
  .admin-decision-row{grid-template-columns:1fr}
  .admin-listing-row{align-items:stretch;flex-direction:column}
+ .admin-auto-published-row{align-items:stretch;flex-direction:column}
+ .admin-auto-published-row .admin-badge{align-self:flex-start}
  .admin-listing-row .button{width:100%}
  .admin-history-toggle{width:100%}
 }

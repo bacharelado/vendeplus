@@ -334,6 +334,13 @@ export async function handleAccount(context:Context){
     const items=await db.prepare("SELECT l.id,l.title,l.status,l.created_at AS createdAt,s.display_name AS seller FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status!='removed' ORDER BY l.created_at DESC LIMIT 200").all();
     return reply({listings:items.results});
   }
+  if(path==='/admin/auto-published'&&request.method==='GET'){
+    if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
+    // Conferência pós-automação: só o evento e dados públicos do anúncio.
+    // Nada de e-mail ou WhatsApp nesta lista.
+    const items=await db.prepare("SELECT e.id AS eventId,e.listing_id AS listingId,e.created_at AS publishedAt,l.title,l.price_cents AS priceCents,l.category,l.status,s.display_name AS seller,d.neighborhood FROM marketplace_listing_events e JOIN marketplace_listings l ON l.id=e.listing_id JOIN marketplace_sellers s ON s.id=e.seller_id LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE e.event='auto_published' ORDER BY e.created_at DESC,e.id DESC LIMIT 100").all();
+    return reply({events:items.results});
+  }
   const adminListing=/^\/admin\/listings\/(\d+)$/.exec(path);
   if(adminListing&&request.method==='POST'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
