@@ -65,7 +65,7 @@ export async function autoApprovePendingListings(db:Database,sellerId:unknown):P
  const seller=await db.prepare(
   'SELECT s.status,a.created_at AS createdAt,'+
   (column?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+
-  '(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete '+
+  '(p.avatar_url LIKE \'https://%\' AND length(trim(COALESCE(p.full_name,\'\')))>=5 AND instr(trim(p.full_name),\' \')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,\'\')))>=3 AND p.social_url LIKE \'https://%\' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete '+
   'FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?'
  ).bind(sellerId).first();
  if(!seller||seller.status==='suspended')return 0;

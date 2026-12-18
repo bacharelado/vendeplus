@@ -66,7 +66,7 @@ function emailSchema(db:Database){
  }
  return cached;
 }
-const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,'+(schema?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+(schema?'1':'0')+' AS emailVerificationAvailable';
+const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,(p.avatar_url LIKE \'https://%\' AND length(trim(COALESCE(p.full_name,\'\')))>=5 AND instr(trim(p.full_name),\' \')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,\'\')))>=3 AND p.social_url LIKE \'https://%\' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,'+(schema?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+(schema?'1':'0')+' AS emailVerificationAvailable';
 // Publicação direta exige vendedor aprovado, perfil completo e e-mail
 // confirmado. WhatsApp confirmado é selo opcional, não porteiro.
 function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.profileComplete)===1&&Number(account.emailVerified??1)===1}
