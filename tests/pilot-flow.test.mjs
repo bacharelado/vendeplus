@@ -35,7 +35,7 @@ function fixture(t){
  return {sqlite,db,call,seller,admin,visitor,account,profile,verify,offer};
 }
 
-test('somente o número comprovado abre contato no anúncio e a vitrine vazia exige autorização própria',async t=>{
+test('vendedor aprovado abre contato no anúncio e a vitrine vazia exige autorização própria',async t=>{
  const h=fixture(t),link='/api/contact?seller='+h.seller.id,listing='/api/contact?listing=1';
  const publicProfile=async()=>(await h.call(showcase,'/api/sellers/'+h.seller.id)).json();
  assert.equal((await h.call(showcase,'/api/sellers/'+h.seller.id)).status,404);
@@ -59,7 +59,7 @@ test('somente o número comprovado abre contato no anúncio e a vitrine vazia ex
  assert.equal((await h.call(contact,link)).status,404);
 });
 
-test('troca de número invalida código e prova anteriores e reativar respeita a confirmação real',async t=>{
+test('troca de número invalida código e selo anteriores; suspensão fecha contato',async t=>{
  const h=fixture(t);h.offer();
  const action='admin/sellers/'+h.seller.id,old=(await h.profile()).contactCode;
  const attempt=(as,number,code)=>h.account(action+'/contact',as,'POST',{whatsapp:number,code,confirmContact:true});
@@ -68,13 +68,13 @@ test('troca de número invalida código e prova anteriores e reativar respeita a
  assert.equal((await h.verify()).status,200);
  assert.equal((await attempt(h.admin,phone,old)).status,409);
  await h.account('contact',h.seller,'PATCH',{whatsapp:newPhone,previousWhatsapp:phone,profileContact:true,password:adminPassword});
- assert.equal((await h.call(contact,'/api/contact?listing=1')).status,404);
+ assert.equal((await h.call(contact,'/api/contact?listing=1')).status,302,'aprovado+publicado abre contato no número cadastrado, sem selo');
  assert.equal((await attempt(h.admin,newPhone,old)).status,409);
  const next=(await h.profile()).contactCode;
  assert.equal((await h.account(action,h.admin,'POST',{status:'suspended',password:adminPassword})).status,200);
  assert.equal((await attempt(h.admin,newPhone,next)).status,409);
  assert.equal((await h.account(action,h.admin,'POST',{status:'approved',password:adminPassword})).status,200);
- assert.equal((await h.call(contact,'/api/contact?listing=1')).status,404);
+ assert.equal((await h.call(contact,'/api/contact?listing=1')).status,302);
  assert.equal((await attempt(h.admin,newPhone,next)).status,200);
  assert.equal(new URL((await h.call(contact,'/api/contact?listing=1')).headers.get('Location')).pathname,'/'+newPhone);
  await h.account(action,h.admin,'POST',{status:'suspended',password:adminPassword});
