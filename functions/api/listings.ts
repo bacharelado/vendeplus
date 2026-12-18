@@ -27,7 +27,7 @@ export async function onRequest({request,env}:Context){
     const listings=result.results.slice(0,pageSize).map(row=>({
       id:row.id,title:row.title,description:row.description,priceCents:row.priceCents,
       category:row.category,condition:row.condition,image:row.image,videoId:row.videoId,fulfillment:row.fulfillment,
-      seller:row.seller,sellerId:row.sellerId,neighborhood:row.neighborhood,canContact:row.canContact===1,
+      seller:row.seller,sellerId:row.sellerId,neighborhood:row.neighborhood,canContact:row.canContact===1,profileComplete:row.profileComplete===1,whatsappVerified:row.whatsappVerified===1,
       createdAt:row.createdAt,status:'PUBLICADO'
     }));
     const last=listings.at(-1);
