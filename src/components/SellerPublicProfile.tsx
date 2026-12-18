@@ -4,7 +4,7 @@ import {decodeListings} from '../lib/api';
 import {ROUTES} from '../lib/routes.mjs';
 import type {Listing} from '../data/marketplace';
 
-type Seller={id:string;name:string;neighborhood:string;bio:string;slug?:string;sellerType:'person'|'business';businessName?:string;avatarUrl?:string;coverUrl?:string;canContact?:boolean;createdAt:number;activeListings:number};
+type Seller={id:string;name:string;neighborhood:string;bio:string;slug?:string;sellerType:'person'|'business';businessName?:string;avatarUrl?:string;coverUrl?:string;canContact?:boolean;profileComplete?:boolean;whatsappVerified?:boolean;socialUrl?:string;createdAt:number;activeListings:number};
 
 export function SellerPublicProfile({id}:{id:string}){
  const [seller,setSeller]=useState<Seller|null>(null),[listings,setListings]=useState<Listing[]>([]);
@@ -30,7 +30,7 @@ export function SellerPublicProfile({id}:{id:string}){
     <div className="seller-cover">{seller.coverUrl&&<img src={seller.coverUrl} alt="" referrerPolicy="no-referrer"/>}</div>
     <div className="seller-showcase-body">
      <div className="seller-profile-avatar">{seller.avatarUrl?<img src={seller.avatarUrl} alt="" referrerPolicy="no-referrer"/>:<span>{title?.slice(0,1).toUpperCase()}</span>}</div>
-     <div className="seller-profile-copy"><span className="eyebrow">{seller.sellerType==='business'?'Loja / negócio':'Pessoa'}</span><h1>{title}</h1>{seller.slug&&<strong className="seller-handle">@{seller.slug}</strong>}<p>{seller.neighborhood} · No VENDE+ desde {since}</p>{seller.bio&&<p className="seller-bio">{seller.bio}</p>}<span>{seller.activeListings} {seller.activeListings===1?'anúncio ativo':'anúncios ativos'}</span></div>
+     <div className="seller-profile-copy"><span className="eyebrow">{seller.sellerType==='business'?'Loja / negócio':'Pessoa'}</span><h1>{title}</h1>{seller.slug&&<strong className="seller-handle">@{seller.slug}</strong>}<p>{seller.neighborhood} · No VENDE+ desde {since}</p>{seller.bio&&<p className="seller-bio">{seller.bio}</p>}<span>{seller.activeListings} {seller.activeListings===1?'anúncio ativo':'anúncios ativos'}</span>{(seller.profileComplete||seller.whatsappVerified)&&<span className="seller-badges">{seller.profileComplete&&<span>✓ Perfil completo</span>}{seller.whatsappVerified&&<span>✓ WhatsApp confirmado</span>}</span>}{seller.socialUrl&&<p><a className="text-link" href={seller.socialUrl} target="_blank" rel="noopener noreferrer">Instagram/Facebook do vendedor →</a></p>}</div>
      <div className="seller-profile-actions">{whatsapp&&<a className="button primary" href={whatsapp} target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a>}<button className="button outline" onClick={()=>void share()}>Compartilhar vitrine</button><button className="button outline" onClick={()=>setReport(v=>!v)}>Denunciar vendedor</button></div>
     </div>
    </header>
