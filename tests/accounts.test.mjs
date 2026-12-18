@@ -117,10 +117,10 @@ test('admin pode retirar anúncios e suspender contas, mas vendedor comum não',
  assert.equal((await h.request('admin/listings','GET',undefined,admin.cookie)).body.listings.length,1);
  assert.equal((await h.request('admin/sellers','GET',undefined,admin.cookie)).body.sellers.length,2);
  assert.equal((await h.request('admin/sellers/'+admin.body.account.id,'POST',{status:'suspended'},admin.cookie)).status,409);
- // Admin aprova a própria conta de vendedor só com reauth e WhatsApp verificado.
+ // Admin aprova a própria conta de vendedor com reauth; WhatsApp é selo opcional.
  assert.equal((await h.request('admin/sellers/'+admin.body.account.id,'POST',{status:'approved'},admin.cookie)).status,401);
  assert.equal((await h.request('admin/sellers/'+admin.body.account.id,'POST',{status:'approved',password:registration().password},admin.cookie)).status,200);
- assert.equal(h.sqlite.prepare('SELECT status FROM marketplace_sellers WHERE id=?').get(admin.body.account.id).status,'pending','sem WhatsApp verificado continua pendente');
+ assert.equal(h.sqlite.prepare('SELECT status FROM marketplace_sellers WHERE id=?').get(admin.body.account.id).status,'approved','aprovação manual não exige WhatsApp confirmado');
  approveSeller(h,admin.body.account.id);h.sqlite.prepare("UPDATE marketplace_sellers SET status='pending' WHERE id=?").run(admin.body.account.id);
  assert.equal((await h.request('admin/sellers/'+admin.body.account.id,'POST',{status:'approved',password:registration().password},admin.cookie)).status,200);
  assert.equal(h.sqlite.prepare('SELECT status FROM marketplace_sellers WHERE id=?').get(admin.body.account.id).status,'approved');
