@@ -43,8 +43,9 @@ test('cadastro envia e-mail pela Brevo, GET não consome e POST confirma uma vez
   const row=h.sqlite.prepare('SELECT * FROM marketplace_email_verifications').get();
   assert.notEqual(row.token_hash,token);
   assert.ok(row.expires_at>Math.floor(Date.now()/1000)+47*3600);
-  // Aprovado + WhatsApp verificado, mas e-mail pendente: não publica (M5 sobre A1).
+  // Aprovado + perfil completo, mas e-mail pendente: não publica.
   h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(res.body.account.id);
+  h.sqlite.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,full_name,reference_point,social_url,declaration_accepted_at) VALUES(?,'https://example.invalid/foto.png','Conta Teste Silva','Perto da praça','https://instagram.com/teste',unixepoch())`).run(res.body.account.id);
   assert.equal((await h.request('listings','POST',offer(),res.cookie)).body.status,'pending');
   const page=await h.verify(token,'GET');
   assert.match(page.body,/Confirmar meu e-mail/);

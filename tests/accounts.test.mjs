@@ -10,7 +10,7 @@ function harness(){
 }
 const registration=(email='owner@example.invalid')=>({name:'Conta de teste',email,password:'Senha longa para teste 2026!',whatsapp:'5592000000000',neighborhood:'Poranga II',acceptContact:true,role:'admin',status:'approved'});
 const offer=(requestId=crypto.randomUUID())=>({requestId,title:'Item privado de teste',description:'Item para testar a revisão e as permissões.',priceCents:5000,category:'Casa',condition:'Usado',fulfillment:'Retirada combinada',neighborhood:'Poranga II',status:'published',seller_id:'other'});
-function approveSeller(h,id){h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(id);h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(id)}
+function approveSeller(h,id){h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(id);h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(id);h.sqlite.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,full_name,reference_point,social_url,declaration_accepted_at) VALUES(?,'https://example.invalid/foto.png','Conta Teste Silva','Perto da praça','https://instagram.com/teste',unixepoch()) ON CONFLICT(seller_id) DO UPDATE SET avatar_url=excluded.avatar_url,full_name=excluded.full_name,reference_point=excluded.reference_point,social_url=excluded.social_url,declaration_accepted_at=excluded.declaration_accepted_at`).run(id)}
 
 test('senha usa salt individual e scrypt; senha errada é recusada',async()=>{const a=await passwordHash('Senha de teste longa');const b=await passwordHash('Senha de teste longa');assert.notEqual(a,b);assert(await passwordMatches('Senha de teste longa',a));assert.equal(await passwordMatches('outra senha de teste',a),false)});
 test('cadastro real persiste, não permite escalar privilégios e cookie é protegido',async()=>{
@@ -287,18 +287,20 @@ test('A1: criação, edição e reativação exigem vendedor aprovado e WhatsApp
  const pending=await h.request('listings','POST',offer(),owner.cookie);
  assert.equal(pending.status,201);assert.equal(pending.body.status,'pending');
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
- // Aprovação sem verificação do WhatsApp não libera publicação.
+ // Aprovação sem perfil completo não libera publicação automática.
  h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved' WHERE id=?").run(owner.body.account.id);
  const unverified=await h.request('listings','POST',offer(),owner.cookie);
  assert.equal(unverified.status,201);assert.equal(unverified.body.status,'pending');
- // Só vendedor aprovado e com contato verificado pode publicar.
+ // Vendedor aprovado e com perfil completo publica (WhatsApp é selo).
  approveSeller(h,owner.body.account.id);
  const published=await h.request('listings','POST',offer(),owner.cookie);
  assert.equal(published.status,201);assert.equal(published.body.status,'published');
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
- // Se a verificação for perdida, o catálogo deixa de exibir anúncios antigos.
+ // Perder o selo de WhatsApp não esconde anúncio publicado de aprovado.
  h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
- assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
+ // Sem perfil completo, editar volta para análise.
+ h.sqlite.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=NULL WHERE seller_id=?').run(owner.body.account.id);
  const edited=await h.request('listings/'+published.body.id,'PATCH',{...offer(),action:'edit',title:'Oferta editada sem verificação'},owner.cookie);
  assert.equal(edited.status,200);assert.equal(edited.body.status,'pending');
  // A reativação de anúncio pausado também não pode contornar a exigência.
@@ -306,7 +308,7 @@ test('A1: criação, edição e reativação exigem vendedor aprovado e WhatsApp
  const second=await h.request('listings','POST',offer(),owner.cookie);
  assert.equal(second.body.status,'published');
  assert.equal((await h.request('listings/'+second.body.id,'PATCH',{status:'paused'},owner.cookie)).status,200);
- h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ h.sqlite.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=NULL WHERE seller_id=?').run(owner.body.account.id);
  const resumed=await h.request('listings/'+second.body.id,'PATCH',{status:'published'},owner.cookie);
  assert.equal(resumed.status,200);assert.equal(resumed.body.status,'pending');
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);

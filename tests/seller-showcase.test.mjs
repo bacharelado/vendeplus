@@ -21,6 +21,6 @@ test('perfil publico nao seleciona email ou credenciais',async()=>{
  assert.doesNotMatch(source,/password_hash|marketplace_sessions/);
  assert.doesNotMatch(source,/a\.email/);
  assert.match(source,/s\.status='approved'/);
- assert.match(source,/s\.verified_whatsapp=s\.whatsapp/);
+ assert.match(source,/profileComplete/);assert.match(source,/whatsappVerified/);
  assert.match(source,/l\.status='published'/);
 });
