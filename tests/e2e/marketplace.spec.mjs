@@ -193,7 +193,7 @@ for(const status of ['published','pending']){
   await page.goto('/#area');
   await page.locator('.draft-card').filter({hasText:oldDraft.title}).getByRole('link',{name:'Continuar anúncio'}).click();
   await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:'Anúncio salvo.'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:status==='pending'?'Anúncio salvo e em verificação.':'Anúncio salvo.'})).toBeVisible();
   await page.getByRole('link',{name:'← Voltar à Minha área'}).click();
   await expect(page.locator('.draft-card')).toHaveCount(1);
   await expect(page.locator('.draft-card')).toContainText('Rascunho que deve permanecer');
@@ -260,6 +260,18 @@ test('serviço pode ser publicado sob orçamento',async({page})=>{
  expect(backend.payload().fulfillment).toBe('Atendimento a combinar pelo WhatsApp.');
  await page.getByRole('link',{name:'← Voltar à Minha área'}).click();
  await expect(page.locator('.account-offer')).toContainText('Sob orçamento');
+});
+
+test('anúncio pendente diz o próximo passo e leva a confirmar o WhatsApp',async({page})=>{
+ await catalog(page);await seller(page,{status:'pending'});await fillListing(page);
+ await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
+ const notice=page.getByRole('status').filter({hasText:'Anúncio salvo e em verificação.'});
+ await expect(notice).toContainText('confirme seu WhatsApp');
+ await notice.getByRole('link',{name:'Confirmar meu WhatsApp em Minha área →'}).click();
+ await expect(page.getByRole('heading',{name:'Meu WhatsApp',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'1. Confirmar meu número',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'2. Trocar número ou preferências',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Salvar número e preferências',exact:true})).toBeVisible();
 });
 
 test('depois de publicar é possível iniciar outro anúncio com formulário limpo',async({page})=>{

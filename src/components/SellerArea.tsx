@@ -30,6 +30,8 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  const [profileName,setProfileName]=useState(''),[bio,setBio]=useState(''),[profileSlug,setProfileSlug]=useState(''),[sellerType,setSellerType]=useState<'person'|'business'>('person'),[businessName,setBusinessName]=useState(''),[profileFeedback,setProfileFeedback]=useState<{kind:'success'|'error';message:string}|null>(null);
  const [contact,setContact]=useState({whatsapp:'',profileContact:false,contactVerified:false,contactCode:''});
  const [lastPublished,setLastPublished]=useState<number|null>(null);
+ const [pendingNotice,setPendingNotice]=useState(false);
+ const scrollToWhatsapp=()=>document.getElementById('meu-whatsapp')?.scrollIntoView({behavior:'smooth',block:'start'});
  const [offerFilter,setOfferFilter]=useState('all'),[offerQuery,setOfferQuery]=useState('');
  const [photoRetry,setPhotoRetry]=useState<PhotoAttempt|null>(null);
  const initializedEdit=useRef<number|undefined>(undefined);
@@ -55,7 +57,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   if(draftId&&!draft){setError('Este rascunho não está salvo neste navegador.');setShowForm(false);return}
   if(editId&&initializedEdit.current!==editId){const own=offers.find(offer=>offer.id===editId);if(!own){setError('Anúncio não encontrado na sua conta.');setShowForm(false);return}initializedEdit.current=editId;setEditing(own);setCategory(own.category);setShowForm(true)}
  },[view,account,readyAccount,editId,draftId,draft,offers]);
- const execute=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');setLastPublished(null);try{await fn()}catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível concluir a solicitação.')}finally{setBusy(false)}};
+ const execute=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');setLastPublished(null);setPendingNotice(false);try{await fn()}catch(reason){setError(reason instanceof Error?reason.message:'Não foi possível concluir a solicitação.')}finally{setBusy(false)}};
  const authenticate=(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
   const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
@@ -89,7 +91,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     }catch(reason){setPhotoRetry(attempt);photoNotice=' Oferta salva. '+(reason instanceof Error?reason.message:'Confira a foto em Minha área.')}
    }
    setRequestId(createDraftId());setShowForm(false);setEditing(null);setSelectedPhoto(null);
-   setLastPublished(result.status==='published'?id:null);
+   setLastPublished(result.status==='published'?id:null);setPendingNotice(result.status==='pending');
    const savedNotice=listingNotice(result.status)+photoNotice+draftNotice;
    setNotice(savedNotice);
    try{await refresh()}catch{setNotice(savedNotice+' Não foi possível atualizar sua lista. Consulte Minha área novamente.')}
@@ -97,10 +99,10 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  };
  const startAnother=()=>{
   if(editId||draftId){location.hash=ROUTES.publish;return}
-  setRequestId(createDraftId());setCategory('Alimentação');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setNotice('');setError('');setShowForm(true);
+  setRequestId(createDraftId());setCategory('Alimentação');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setPendingNotice(false);setNotice('');setError('');setShowForm(true);
  };
  const edit=(offer:Offer)=>{location.hash=publishEditHref(offer.id)};
- const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio foi enviado para análise antes de voltar à vitrine.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
+ const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});setPendingNotice(result.status==='pending');await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio foi enviado para análise antes de voltar à vitrine. Se o seu WhatsApp ainda não estiver confirmado, confirme para ele poder voltar.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
  const saveProfile=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();setProfileFeedback(null);void execute(async()=>{try{await accountApi('profile','PATCH',{name:profileName,bio,slug:profileSlug,sellerType,businessName});await refresh(true);setProfileFeedback({kind:'success',message:'Perfil atualizado com sucesso.'})}catch(reason){const message=reason instanceof Error?reason.message:'Não foi possível salvar o perfil.';setProfileFeedback({kind:'error',message});throw reason}})};
  const counts={published:offers.filter(item=>item.status==='published').length,paused:offers.filter(item=>item.status==='paused').length,sold:offers.filter(item=>item.status==='sold').length,pending:offers.filter(item=>item.status==='pending').length};
  const visibleOffers=offers.filter(item=>(offerFilter==='all'||item.status===offerFilter)&&item.title.toLocaleLowerCase('pt-BR').includes(offerQuery.trim().toLocaleLowerCase('pt-BR')));
@@ -108,7 +110,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  if(loading||!account&&!admin&&(view==='publicar'||view==='area')||account&&(!admin||account.role==='admin')&&readyAccount!==account.id)return <div className="catalog-loading" role="status">Carregando sua conta…</div>;
  return <section className="account-area">
   <div className="page-heading"><span className="eyebrow">Marketplace VENDE+ ITA · Itacoatiara</span><h1>{admin?'Administração do site.':view==='publicar'?(editId?'Editar anúncio.':'Publicar anúncio.'):view==='area'?'Minha área.':register?'Crie sua conta.':'Entre na sua conta.'}</h1><p>{account?'Olá, '+account.name+'.':register?'Use nome, e-mail, bairro e WhatsApp para criar sua conta. Depois, adicione o produto e publique.':'Entre para publicar e gerenciar seus anúncios. Quem compra não precisa de conta.'}</p></div>
-  {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<div role="status" className="account-notice"><p>{notice}</p>{lastPublished&&<a className="text-link" href={listingHref(lastPublished)}>Ver meu anúncio na vitrine →</a>}</div>}
+  {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<div role="status" className="account-notice"><p>{notice}</p>{lastPublished&&<a className="text-link" href={listingHref(lastPublished)}>Ver meu anúncio na vitrine →</a>}{pendingNotice&&!contact.contactVerified&&(view==='area'?<button type="button" className="button primary" onClick={scrollToWhatsapp}>Confirmar meu WhatsApp →</button>:<a className="button primary" href={ROUTES.account}>Confirmar meu WhatsApp em Minha área →</a>)}</div>}
   {photoRetry&&<div className="panel"><p>A foto escolhida continua disponível enquanto esta página estiver aberta.</p><Button disabled={busy} onClick={()=>void execute(async()=>{const warning=await uploadPhoto(photoRetry);setPhotoRetry(null);setNotice('Foto salva no anúncio.'+warning);await refresh()})}>Tentar enviar a foto novamente</Button></div>}
   {view==='publicar'&&<a className="back" href={ROUTES.account}>← Voltar à Minha área</a>}
   {view==='publicar'&&!showForm&&notice&&<Button disabled={busy} onClick={startAnother}>Publicar outro anúncio</Button>}
@@ -126,6 +128,18 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
    </form>:<>
    {Number(account.emailVerified??1)!==1&&<div className="account-notice" role="status"><p>Confirme seu e-mail para concluir a verificação da conta. Sem isso, seus anúncios não entram na vitrine. Enviamos o link de confirmação para o seu e-mail. Pode levar até 2 minutos para chegar — confira também a caixa de spam.</p><Button variant="outline" disabled={busy} onClick={()=>void execute(async()=>{const result=await accountApi('resend-email-verification','POST',{});setNotice(result.message||'E-mail de confirmação enviado.')})}>Reenviar e-mail de confirmação</Button></div>}
    <div className="account-toolbar"><span>{account.email} · {account.neighborhood}</span><button className="button outline" disabled={busy} onClick={()=>void execute(async()=>{await accountApi('logout','POST',{});setAccount(null);setReadyAccount(null);setRegister(false);setOffers([]);setNotice('Você saiu da conta.')})}>Sair</button></div>
+   {!admin&&<div className="account-notice" role="status">{contact.contactVerified?<p>WhatsApp confirmado. Interessados podem falar com você pelos seus anúncios publicados.</p>:<><p>Para receber interessados e seus anúncios entrarem na vitrine, confirme seu WhatsApp.</p>{view==='area'?<button type="button" className="button primary" onClick={scrollToWhatsapp}>Confirmar meu WhatsApp →</button>:<a className="button primary" href={ROUTES.account}>Confirmar em Minha área →</a>}</>}</div>}
+   {!admin&&view==='area'&&<section className="panel" id="meu-whatsapp"><h2>Meu WhatsApp</h2>
+    {!contact.contactVerified&&<><h3>1. Confirmar meu número</h3>{contact.contactCode?<><p>Envie o código <strong>{contact.contactCode}</strong> usando o número cadastrado, para a equipe confirmar que ele é seu.</p><p><a className="button primary" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+SUPPORT_WHATSAPP_NUMBER+'?text='+encodeURIComponent('Olá! Quero confirmar meu WhatsApp no VENDE+. Meu código é '+contact.contactCode+'.')}>Confirmar com a equipe no WhatsApp</a></p></>:<p>Seu código de confirmação aparece aqui depois que a conta é criada. Se ele não aparecer, fale com a equipe.</p>}<p>Salvar o formulário abaixo <strong>não</strong> confirma o número — a confirmação é só pelo código enviado à equipe.</p></>}
+    {contact.contactVerified&&<p>✓ Número confirmado. Interessados podem falar com você pelos seus anúncios publicados.</p>}
+    <h3>{contact.contactVerified?'Trocar número ou preferências':'2. Trocar número ou preferências'}</h3>
+    <p>Use o formulário abaixo só para trocar o número ou a preferência de contato. Trocar o número aqui não confirma o novo número: depois de salvar, envie o novo código à equipe.</p>
+    <form className="draft-form" key={contact.whatsapp+contact.profileContact} onSubmit={event=>{
+     event.preventDefault();const data=new FormData(event.currentTarget);void execute(async()=>{await accountApi('contact','PATCH',{whatsapp:data.get('whatsapp'),previousWhatsapp:contact.whatsapp,profileContact:data.has('profileContact'),password:String(data.get('password')||'')});await refresh(true);setNotice('Número e preferências salvos. Se você trocou o número, ele ainda precisa ser confirmado com o código enviado à equipe.')})
+    }}><label>WhatsApp com DDD<input type="tel" name="whatsapp" defaultValue={contact.whatsapp} required maxLength={32} autoComplete="tel"/></label>
+     <label>Sua senha atual (para trocar o número)<input type="password" name="password" required minLength={8} maxLength={128} autoComplete="current-password"/></label>
+     <label className="consent"><input type="checkbox" name="profileContact" defaultChecked={contact.profileContact}/>Permitir contato também pela minha vitrine, mesmo sem anúncios ativos.</label>
+     <button className="button outline" disabled={busy}>Salvar número e preferências</button></form></section>}
    {view!=='publicar'&&!admin&&<form className="panel password-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget,data=new FormData(form);void execute(async()=>{await accountApi('password','POST',{oldPassword:String(data.get('oldPassword')||''),newPassword:String(data.get('newPassword')||'')});form.reset();setNotice('Senha alterada e outras sessões encerradas.')})}}>
      <details><summary>Segurança da conta — alterar minha senha</summary><div className="password-fields"><label>Senha atual<input type="password" name="oldPassword" required minLength={8} maxLength={128} autoComplete="current-password"/></label><label>Nova senha<input type="password" name="newPassword" required minLength={8} maxLength={128} autoComplete="new-password"/></label><button className="button outline" disabled={busy}>Alterar senha</button></div></details>
    </form>}
@@ -134,15 +148,6 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
    </form>}
    {admin&&account.role!=='admin'?<p className="local-note">Acesso restrito à administração.</p>:admin?<AdminPanel account={account} busy={busy} execute={execute} notify={setNotice} reportError={setError}/>:
    <>
-    <p className="account-notice">{contact.contactVerified?'WhatsApp confirmado. Interessados podem falar com você pelos seus anúncios publicados.':'Para receber interessados, confirme seu WhatsApp em Minha área.'}</p>
-    {view==='area'&&<section className="panel"><h2>Meu WhatsApp</h2>
-     {!contact.contactVerified&&contact.contactCode&&<p>Envie o código <strong>{contact.contactCode}</strong> usando o número cadastrado. <a className="text-link" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+SUPPORT_WHATSAPP_NUMBER+'?text='+encodeURIComponent('Olá! Quero confirmar meu WhatsApp no VENDE+. Meu código é '+contact.contactCode+'.')}>Confirmar com a equipe</a></p>}
-     <form className="draft-form" key={contact.whatsapp+contact.profileContact} onSubmit={event=>{
-      event.preventDefault();const data=new FormData(event.currentTarget);void execute(async()=>{await accountApi('contact','PATCH',{whatsapp:data.get('whatsapp'),previousWhatsapp:contact.whatsapp,profileContact:data.has('profileContact'),password:String(data.get('password')||'')});await refresh(true);setNotice('Preferências de WhatsApp salvas.')})
-     }}><label>WhatsApp com DDD<input type="tel" name="whatsapp" defaultValue={contact.whatsapp} required maxLength={32} autoComplete="tel"/></label>
-      <label>Senha atual para confirmar<input type="password" name="password" required minLength={8} maxLength={128} autoComplete="current-password"/></label>
-      <label className="consent"><input type="checkbox" name="profileContact" defaultChecked={contact.profileContact}/>Permitir contato também pela minha vitrine, mesmo sem anúncios ativos.</label>
-      <button className="button outline" disabled={busy}>Salvar WhatsApp</button></form></section>}
     {view==='area'&&<div className="account-toolbar"><a className="button primary" href={ROUTES.publish}>Publicar novo anúncio</a><a className="button outline" href={sellerHref(account.id)}>Meu perfil público</a>{account.role==='admin'&&<a className="button outline" href={ROUTES.admin}>Administração</a>}</div>}
 
     {view==='publicar'&&showForm&&(!editId||editing)&&<form className="draft-form panel seller-listing-form" onSubmit={submit} key={editing?.id||requestId}>
@@ -194,7 +199,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
           {['published','paused'].includes(offer.status)&&<button className="button outline" disabled={busy} onClick={()=>update(offer,'sold')}>Marcar vendido</button>}
           <button className="button outline" disabled={busy} onClick={()=>{if(window.confirm('Remover este anúncio?'))update(offer,'removed')}}>Remover</button>
         </div>
-      </article>)}</div>:<div className="panel seller-empty">{offers.length?<><p>Nenhum anúncio corresponde à sua busca ou filtro.</p><button type="button" className="button outline" onClick={()=>{setOfferFilter('all');setOfferQuery('')}}>Limpar filtros</button></>:<><p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos e já fica visível para a cidade.</p><a className="button primary" href={ROUTES.publish}>Publicar meu primeiro anúncio</a></>}</div>}
+      </article>)}</div>:<div className="panel seller-empty">{offers.length?<><p>Nenhum anúncio corresponde à sua busca ou filtro.</p><button type="button" className="button outline" onClick={()=>{setOfferFilter('all');setOfferQuery('')}}>Limpar filtros</button></>:<>{account.status==='approved'&&contact.contactVerified&&Number(account.emailVerified??1)===1?<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos e já fica visível para a cidade.</p>:<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos. Depois de salvar, confirme seu WhatsApp e aguarde a análise da equipe — geralmente no mesmo dia — para ele entrar na vitrine.</p>}<a className="button primary" href={ROUTES.publish}>Publicar meu primeiro anúncio</a></>}</div>}
     </section>
     <DraftList/>
     <details className="panel profile-settings"><summary>Editar meu perfil público</summary><form className="draft-form profile-form" onSubmit={saveProfile}><h2>Editar meu perfil público</h2><label>Nome público<input value={profileName} onChange={e=>setProfileName(e.target.value)} minLength={2} maxLength={80} required/></label><label>@nome da vitrine<input value={profileSlug} onChange={e=>setProfileSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} minLength={3} maxLength={40} placeholder="ex.: joao-eletronicos"/><span className="field-help">Único no VENDE+. Use letras, números e hífen.</span></label><label>Tipo de vendedor<select value={sellerType} onChange={e=>setSellerType(e.target.value as 'person'|'business')}><option value="person">Pessoa</option><option value="business">Loja / negócio</option></select></label>{sellerType==='business'&&<label>Nome da loja ou negócio<input value={businessName} onChange={e=>setBusinessName(e.target.value)} maxLength={80} required/></label>}<label>Sobre você ou seu negócio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={600}/></label>{profileFeedback&&<p role={profileFeedback.kind==='error'?'alert':'status'} className={profileFeedback.kind==='error'?'form-error':'account-notice'}>{profileFeedback.message}</p>}<Button type="submit" disabled={busy}>{busy?'Salvando…':'Salvar perfil'}</Button></form></details></>}
