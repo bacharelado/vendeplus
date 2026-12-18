@@ -15,8 +15,8 @@ export async function confirmContact(db:Database, adminId:unknown, sellerId:unkn
   ]);
   if(!(updated as {meta:{changes:number}}).meta.changes)
     throw new RequestFailure('Número ou código já mudou. Confira o remetente e peça o código atual.',409);
-  // WhatsApp confirmado: anúncios pendentes dentro das regras entram na
-  // vitrine sozinhos, sem um segundo clique do administrador.
+  // WhatsApp confirmado (selo opcional): reavalia pendentes; quem tem
+  // perfil completo e está nas regras entra sem segundo clique.
   await autoApprovePendingListings(db,sellerId);
 }
 
@@ -30,5 +30,9 @@ export async function changeContact(db:Database, sellerId:unknown, data:Record<s
     whatsapp=?,profile_contact=? WHERE id=? AND COALESCE(whatsapp,'')=? AND status!='suspended'`)
     .bind(phone,phone,phone,Number(data.profileContact),sellerId,data.previousWhatsapp).run();
   if(!updated.meta.changes)throw new RequestFailure('Seu contato mudou. Atualize a página.',409);
+  // O aceite diz "o número é meu": trocou o número, o aceite cai e o
+  // perfil volta a incompleto até declarar de novo.
+  if(phone!==data.previousWhatsapp)
+    await db.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=NULL,declaration_ip=NULL WHERE seller_id=?').bind(sellerId).run();
 }
 
