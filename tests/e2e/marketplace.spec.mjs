@@ -193,7 +193,7 @@ for(const status of ['published','pending']){
   await page.goto('/#area');
   await page.locator('.draft-card').filter({hasText:oldDraft.title}).getByRole('link',{name:'Continuar anúncio'}).click();
   await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:'Anúncio salvo.'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:status==='pending'?'Anúncio salvo e em verificação.':'Anúncio salvo.'})).toBeVisible();
   await page.getByRole('link',{name:'← Voltar à Minha área'}).click();
   await expect(page.locator('.draft-card')).toHaveCount(1);
   await expect(page.locator('.draft-card')).toContainText('Rascunho que deve permanecer');
