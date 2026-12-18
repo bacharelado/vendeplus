@@ -1,6 +1,7 @@
 import type {Database} from './account.ts';
 import {RequestFailure} from './http.ts';
 import {normalizeWhatsapp} from '../../src/lib/phone.mjs';
+import {autoApprovePendingListings} from './auto-approval.ts';
 
 export async function confirmContact(db:Database, adminId:unknown, sellerId:unknown, data:Record<string,unknown>){
   const phone=normalizeWhatsapp(data.whatsapp);
@@ -14,6 +15,9 @@ export async function confirmContact(db:Database, adminId:unknown, sellerId:unkn
   ]);
   if(!(updated as {meta:{changes:number}}).meta.changes)
     throw new RequestFailure('Número ou código já mudou. Confira o remetente e peça o código atual.',409);
+  // WhatsApp confirmado: anúncios pendentes dentro das regras entram na
+  // vitrine sozinhos, sem um segundo clique do administrador.
+  await autoApprovePendingListings(db,sellerId);
 }
 
 export async function changeContact(db:Database, sellerId:unknown, data:Record<string,unknown>){
@@ -27,3 +31,4 @@ export async function changeContact(db:Database, sellerId:unknown, data:Record<s
     .bind(phone,phone,phone,Number(data.profileContact),sellerId,data.previousWhatsapp).run();
   if(!updated.meta.changes)throw new RequestFailure('Seu contato mudou. Atualize a página.',409);
 }
+

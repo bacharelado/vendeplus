@@ -5,6 +5,7 @@ import {videoIdFromUrl} from '../../src/lib/video.mjs';
 import {randomBytes,scrypt,timingSafeEqual,createHash} from 'node:crypto';
 import {handlePasswordReset} from './password-reset.ts';
 import {moderateOffer} from './moderation.ts';
+import {autoApprovePendingListings,AUTO_APPROVAL_MAX_PRICE_CENTS} from './auto-approval.ts';
 import {managedPhotoKey,removeListingPhoto,type PhotoEnv} from './photo-cleanup.ts';
 import {readJson,RequestFailure as Failure} from './http.ts';
 import {consumeRateLimit} from './rate-limit.ts';
@@ -121,7 +122,10 @@ export async function handleAccount(context:Context){
      db.prepare('UPDATE marketplace_accounts SET email_verified_at=COALESCE(email_verified_at,unixepoch()) WHERE id=?').bind(row.accountId),
      db.prepare('UPDATE marketplace_email_verifications SET used_at=unixepoch() WHERE account_id=? AND used_at IS NULL').bind(row.accountId)
     ]);
-    return verificationPage('E-mail confirmado','Pronto: seu e-mail está confirmado. Agora falta a aprovação do cadastro e a confirmação do WhatsApp para anunciar na vitrine.');
+    // E-mail confirmado pode ser a última regra que faltava: anúncio
+    // pendente dentro das regras entra na vitrine sozinho.
+    try{await autoApprovePendingListings(db,row.accountId)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:row.accountId})}
+    return verificationPage('E-mail confirmado','Pronto: seu e-mail está confirmado. Se o seu WhatsApp já estiver confirmado e o anúncio tiver foto e preço dentro das regras, ele entra na vitrine automaticamente. Senão, confirme o WhatsApp em Minha área.');
    }catch(error){
     if(error instanceof Failure&&error.status===429)return verificationPage('Muitas tentativas','Aguarde alguns minutos e tente de novo pelo link do e-mail.');
     return verificationPage('Link inválido ou vencido','Este link não funciona mais. Entre na sua conta, em Minha área, e peça um novo e-mail de confirmação.');
@@ -181,6 +185,9 @@ export async function handleAccount(context:Context){
    return reply({ok:sent.sent,sent:sent.sent,configured:sent.configured,message:sent.sent?'E-mail de confirmação enviado. Confira sua caixa de entrada e o spam.':'O envio de e-mail ainda não está configurado. Sua conta ficou registrada como pendente.'},sent.sent?200:503);
   }
   if(path==='/listings'&&request.method==='GET'){
+   // Abrir a própria lista reavalia os pendentes (idade da conta, foto,
+   // confirmações): quem passou nas regras já aparece publicado.
+   try{await autoApprovePendingListings(db,account.id)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:account.id})}
    const result=await db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,l.category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all();
    return reply({listings:result.results.map(({storedImage,...offer})=>({...offer,image:managedPhotoKey(storedImage,new URL(request.url).origin)?'/api/media/owner-'+offer.id+'?v='+(offer.photoVersion||'original'):storedImage||null}))});
   }
@@ -196,7 +203,7 @@ export async function handleAccount(context:Context){
    await rate(db,`listing:${account.id}`,10);
    const count=await db.prepare("SELECT count(*) AS total FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')").bind(account.id).first();if(Number(count?.total)>=50)throw new Failure('Você atingiu o limite de 50 anúncios ativos.',409);
    const id=Number.parseInt(randomBytes(6).toString('hex'),16);
-   const status=!sellerCanPublish(account)||videoId||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published';
+   const status=!sellerCanPublish(account)||videoId||moderateOffer(String(values[0]),String(values[1]))==='review'||(typeof values[2]==='number'&&values[2]>AUTO_APPROVAL_MAX_PRICE_CENTS)?'pending':'published';
    const results=await db.batch([
     db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,video_id,status) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values,videoId,status,account.id),
     db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,validNeighborhood(data.neighborhood),requestId,account.id,id,account.id),
@@ -247,13 +254,22 @@ export async function handleAccount(context:Context){
      db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE changes()=1').bind(id,account.id,'edited')
     ]);
     if(Number((results[0] as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('O anúncio mudou. Atualize a página antes de editar.',409);
+    // Editar pode corrigir o que segurava o anúncio (preço, descrição):
+    // pendente dentro das regras entra na vitrine sem clique do admin.
+    // Rejeitado continua rejeitado: a reavaliação só olha `pending`.
+    if(status==='pending'&&['pending','published'].includes(String(current.status))){
+     try{await autoApprovePendingListings(db,account.id)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:account.id})}
+     const current=await db.prepare('SELECT status FROM marketplace_listings WHERE id=? AND seller_id=?').bind(id,account.id).first();
+     return reply({ok:true,status:typeof current?.status==='string'?current.status:status});
+    }
     return reply({ok:true,status});
    }
    if(!['paused','sold','removed','published'].includes(String(data.status)))throw new Failure('Ação inválida.');
    if(data.status==='published'&&current.status!=='paused')throw new Failure('Somente anúncios pausados podem ser reativados.',409);
    if(data.status==='paused'&&current.status!=='published')throw new Failure('Somente anúncios publicados podem ser pausados.',409);
    if(data.status==='sold'&&!['published','paused'].includes(String(current.status)))throw new Failure('O anúncio não pode ser marcado como vendido.',409);
-   const status=data.status==='published'&&(!sellerCanPublish(account)||!!current.videoId||moderateOffer(String(current.title),String(current.description))==='review')?'pending':String(data.status);
+   const priceRow=await db.prepare('SELECT price_cents AS priceCents FROM marketplace_listings WHERE id=? AND seller_id=?').bind(id,account.id).first();
+   const status=data.status==='published'&&(!sellerCanPublish(account)||!!current.videoId||moderateOffer(String(current.title),String(current.description))==='review'||(typeof priceRow?.priceCents==='number'&&priceRow.priceCents>AUTO_APPROVAL_MAX_PRICE_CENTS))?'pending':String(data.status);
    const result=await db.prepare('UPDATE marketplace_listings SET status=? WHERE id=? AND seller_id=? AND status=? AND title=? AND description=?').bind(status,id,account.id,current.status,current.title,current.description).run();if(!result.meta.changes)throw new Failure('O anúncio mudou. Atualize.',409);
    await db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,account.id,status).run();
    if(status==='removed')return reply({ok:true,status,...await cleanupRemovedPhoto(id)});
@@ -404,3 +420,4 @@ export async function handleAccount(context:Context){
   return reply({error:'Recurso não encontrado.'},404);
  }catch(error){return error instanceof Failure?reply({error:error.message},error.status):reply({error:'Serviço temporariamente indisponível. Tente novamente.'},503)}
 }
+
