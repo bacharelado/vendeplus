@@ -262,6 +262,18 @@ test('serviço pode ser publicado sob orçamento',async({page})=>{
  await expect(page.locator('.account-offer')).toContainText('Sob orçamento');
 });
 
+test('anúncio pendente diz o próximo passo e leva a confirmar o WhatsApp',async({page})=>{
+ await catalog(page);await seller(page,{status:'pending'});await fillListing(page);
+ await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
+ const notice=page.getByRole('status').filter({hasText:'Anúncio salvo e em verificação.'});
+ await expect(notice).toContainText('confirme seu WhatsApp');
+ await notice.getByRole('link',{name:'Confirmar meu WhatsApp em Minha área →'}).click();
+ await expect(page.getByRole('heading',{name:'Meu WhatsApp',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'1. Confirmar meu número',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'2. Trocar número ou preferências',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Salvar número e preferências',exact:true})).toBeVisible();
+});
+
 test('depois de publicar é possível iniciar outro anúncio com formulário limpo',async({page})=>{
  await catalog(page);const backend=await seller(page);await fillListing(page,'Primeiro produto de teste');
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
