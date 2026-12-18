@@ -1,4 +1,5 @@
 import {managedPhotoKey} from '../_shared/photo-cleanup.ts';
+import {autoApprovePendingListings} from '../_shared/auto-approval.ts';
 import {createHash} from 'node:crypto';
 import {session,type Database} from '../_shared/account.ts';
 import {cleanPhoto} from '../_shared/image.ts';
@@ -90,16 +91,26 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
    }
    return json({error:'O anúncio mudou. Atualize a página e tente novamente.',code:'LISTING_CHANGED'},409);
   }
+  // Foto presente é uma das regras da aprovação automática: anúncio
+  // pendente dentro das regras entra na vitrine agora, sem clique do admin.
+  phase='auto_approval';
+  let listingStatus:string|undefined;
+  try{
+   await autoApprovePendingListings(db,user.id);
+   const current=await db.prepare('SELECT status FROM marketplace_listings WHERE id=? AND seller_id=?').bind(id,user.id).first();
+   if(typeof current?.status==='string')listingStatus=current.status;
+  }catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{listingId:id})}
   phase='prior_image_cleanup';
   const previous=managedPhotoKey(listing.image,origin);
   if(previous){
    const referenced=await db.prepare('SELECT id FROM marketplace_listings WHERE image_url=?').bind(listing.image).first();
-   if(!referenced){try{await remove(previous)}catch{return json({ok:true,image,warning:'Foto salva. A limpeza da foto anterior está pendente.'})}}
+   if(!referenced){try{await remove(previous)}catch{return json({ok:true,image,status:listingStatus,warning:'Foto salva. A limpeza da foto anterior está pendente.'})}}
   }
-  return json({ok:true,image});
+  return json({ok:true,image,status:listingStatus});
  }catch(error){
   const kind=error instanceof Error&&['TimeoutError','AbortError','TypeError'].includes(error.name)?error.name:'UnhandledError';
   console.error('VENDEPLUS_PHOTO_UPLOAD_FAILURE',{requestId,phase,kind,...(error instanceof CloudinaryUploadError?{providerStatus:error.httpStatus,providerCategory:error.category}:{})});
   return json({error:'Não foi possível salvar a foto. Tente novamente.',code:'PHOTO_UPLOAD_FAILED',requestId},503);
  }
 }
+

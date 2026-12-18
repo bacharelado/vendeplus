@@ -266,7 +266,8 @@ test('anúncio pendente diz o próximo passo e leva a confirmar o WhatsApp',asyn
  await catalog(page);await seller(page,{status:'pending'});await fillListing(page);
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
  const notice=page.getByRole('status').filter({hasText:'Anúncio salvo e em verificação.'});
- await expect(notice).toContainText('confirme seu WhatsApp');
+ await expect(notice).toContainText('confirme seu e-mail e seu WhatsApp');
+ await expect(notice).toContainText('entra sozinho');
  await notice.getByRole('link',{name:'Confirmar meu WhatsApp em Minha área →'}).click();
  await expect(page.getByRole('heading',{name:'Meu WhatsApp',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'1. Confirmar meu número',exact:true})).toBeVisible();
@@ -661,3 +662,4 @@ test('resposta perdida após a gravação confirma a foto pelo recibo do anúnci
  await expect(page.getByRole('button',{name:'Tentar enviar a foto novamente'})).toHaveCount(0);
  expect(receipt).toMatch(/^[a-f0-9-]{36}$/);expect(uploads).toBe(1);
 });
+

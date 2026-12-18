@@ -39,6 +39,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  const refresh=async(loadProfile=false)=>{
   const [items,profile]=await Promise.all([accountApi('listings'),loadProfile?accountApi('profile'):Promise.resolve(null)]);
   setOffers(items.listings);if(profile){setContact({whatsapp:profile.profile.whatsapp||'',profileContact:!!profile.profile.profileContact,contactVerified:!!profile.profile.contactVerified,contactCode:profile.profile.contactCode||''});setProfileName(profile.profile.name);setBio(profile.profile.bio||'');setProfileSlug(profile.profile.slug||'');setSellerType(profile.profile.sellerType==='business'?'business':'person');setBusinessName(profile.profile.businessName||'')}
+  return items.listings as Offer[];
  };
  useEffect(()=>{let active=true;accountApi('session').then(value=>{if(active)setAccount(value.account)}).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setLoading(false)});return ()=>{active=false}},[]);
  useEffect(()=>{if(account&&admin){setReadyAccount(account.id);return}if(account){let active=true;setReadyAccount(null);void refresh(true).catch(reason=>{if(active)setError(reason.message)}).finally(()=>{if(active)setReadyAccount(account.id)});return ()=>{active=false}}},[account,admin]);
@@ -91,10 +92,12 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
     }catch(reason){setPhotoRetry(attempt);photoNotice=' Oferta salva. '+(reason instanceof Error?reason.message:'Confira a foto em Minha área.')}
    }
    setRequestId(createDraftId());setShowForm(false);setEditing(null);setSelectedPhoto(null);
-   setLastPublished(result.status==='published'?id:null);setPendingNotice(result.status==='pending');
-   const savedNotice=listingNotice(result.status)+photoNotice+draftNotice;
-   setNotice(savedNotice);
-   try{await refresh()}catch{setNotice(savedNotice+' Não foi possível atualizar sua lista. Consulte Minha área novamente.')}
+   // A foto pode ser a última regra da aprovação automática: o aviso usa
+   // o status final da lista atualizada, não o da criação do anúncio.
+   let finalStatus=result.status,refreshFailed=false;
+   try{const items=await refresh();const current=items.find(offer=>offer.id===id);if(current)finalStatus=current.status}catch{refreshFailed=true}
+   setLastPublished(finalStatus==='published'?id:null);setPendingNotice(finalStatus==='pending');
+   setNotice(listingNotice(finalStatus)+photoNotice+draftNotice+(refreshFailed?' Não foi possível atualizar sua lista. Consulte Minha área novamente.':''));
   });
  };
  const startAnother=()=>{
@@ -102,7 +105,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   setRequestId(createDraftId());setCategory('Alimentação');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setPendingNotice(false);setNotice('');setError('');setShowForm(true);
  };
  const edit=(offer:Offer)=>{location.hash=publishEditHref(offer.id)};
- const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});setPendingNotice(result.status==='pending');await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio foi enviado para análise antes de voltar à vitrine. Se o seu WhatsApp ainda não estiver confirmado, confirme para ele poder voltar.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
+ const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});setPendingNotice(result.status==='pending');await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio ficou em verificação antes de voltar à vitrine. Confirme e-mail e WhatsApp e confira foto, preço e descrição: dentro das regras ele volta sozinho; fora delas, passa pela análise da equipe.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
  const saveProfile=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();setProfileFeedback(null);void execute(async()=>{try{await accountApi('profile','PATCH',{name:profileName,bio,slug:profileSlug,sellerType,businessName});await refresh(true);setProfileFeedback({kind:'success',message:'Perfil atualizado com sucesso.'})}catch(reason){const message=reason instanceof Error?reason.message:'Não foi possível salvar o perfil.';setProfileFeedback({kind:'error',message});throw reason}})};
  const counts={published:offers.filter(item=>item.status==='published').length,paused:offers.filter(item=>item.status==='paused').length,sold:offers.filter(item=>item.status==='sold').length,pending:offers.filter(item=>item.status==='pending').length};
  const visibleOffers=offers.filter(item=>(offerFilter==='all'||item.status===offerFilter)&&item.title.toLocaleLowerCase('pt-BR').includes(offerQuery.trim().toLocaleLowerCase('pt-BR')));
@@ -199,7 +202,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
           {['published','paused'].includes(offer.status)&&<button className="button outline" disabled={busy} onClick={()=>update(offer,'sold')}>Marcar vendido</button>}
           <button className="button outline" disabled={busy} onClick={()=>{if(window.confirm('Remover este anúncio?'))update(offer,'removed')}}>Remover</button>
         </div>
-      </article>)}</div>:<div className="panel seller-empty">{offers.length?<><p>Nenhum anúncio corresponde à sua busca ou filtro.</p><button type="button" className="button outline" onClick={()=>{setOfferFilter('all');setOfferQuery('')}}>Limpar filtros</button></>:<>{account.status==='approved'&&contact.contactVerified&&Number(account.emailVerified??1)===1?<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos e já fica visível para a cidade.</p>:<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos. Depois de salvar, confirme seu WhatsApp e aguarde a análise da equipe — geralmente no mesmo dia — para ele entrar na vitrine.</p>}<a className="button primary" href={ROUTES.publish}>Publicar meu primeiro anúncio</a></>}</div>}
+      </article>)}</div>:<div className="panel seller-empty">{offers.length?<><p>Nenhum anúncio corresponde à sua busca ou filtro.</p><button type="button" className="button outline" onClick={()=>{setOfferFilter('all');setOfferQuery('')}}>Limpar filtros</button></>:<>{account.status==='approved'&&contact.contactVerified&&Number(account.emailVerified??1)===1?<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos e já fica visível para a cidade.</p>:<p>Você ainda não publicou nenhum anúncio. Seu primeiro anúncio leva poucos minutos. Depois de salvar, confirme seu e-mail e seu WhatsApp e adicione uma foto: anúncio dentro das regras entra na vitrine sozinho, sem esperar análise.</p>}<a className="button primary" href={ROUTES.publish}>Publicar meu primeiro anúncio</a></>}</div>}
     </section>
     <DraftList/>
     <details className="panel profile-settings"><summary>Editar meu perfil público</summary><form className="draft-form profile-form" onSubmit={saveProfile}><h2>Editar meu perfil público</h2><label>Nome público<input value={profileName} onChange={e=>setProfileName(e.target.value)} minLength={2} maxLength={80} required/></label><label>@nome da vitrine<input value={profileSlug} onChange={e=>setProfileSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,''))} minLength={3} maxLength={40} placeholder="ex.: joao-eletronicos"/><span className="field-help">Único no VENDE+. Use letras, números e hífen.</span></label><label>Tipo de vendedor<select value={sellerType} onChange={e=>setSellerType(e.target.value as 'person'|'business')}><option value="person">Pessoa</option><option value="business">Loja / negócio</option></select></label>{sellerType==='business'&&<label>Nome da loja ou negócio<input value={businessName} onChange={e=>setBusinessName(e.target.value)} maxLength={80} required/></label>}<label>Sobre você ou seu negócio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={600}/></label>{profileFeedback&&<p role={profileFeedback.kind==='error'?'alert':'status'} className={profileFeedback.kind==='error'?'form-error':'account-notice'}>{profileFeedback.message}</p>}<Button type="submit" disabled={busy}>{busy?'Salvando…':'Salvar perfil'}</Button></form></details></>}
@@ -207,3 +210,4 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
   </>}
  </section>;
 }
+
