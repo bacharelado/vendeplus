@@ -16,11 +16,12 @@ class MarketplaceSchemaTests(unittest.TestCase):
             phone = '5592000000000' if identity == 'approved' else '5592000000001'
             verified = phone if identity == 'approved' else None
             self.db.execute('INSERT INTO marketplace_sellers(id,display_name,whatsapp,verified_whatsapp,status) VALUES(?,?,?,?,?)', (identity, 'Anunciante de teste', phone, verified, status))
+            self.db.execute('INSERT INTO marketplace_accounts(id,email,password_hash,neighborhood) VALUES(?,?,?,?)', (identity, identity + '@example.invalid', 'x', 'Centro'))
 
     def listing(self, seller='approved', status='published', price=1000, category='Casa', title='Produto para teste'):
         self.db.execute('INSERT INTO marketplace_listings(seller_id,title,description,price_cents,category,condition,fulfillment,status) VALUES(?,?,?,?,?,?,?,?)', (seller, title, 'Descrição de teste com detalhes', price, category, 'Usado', 'A combinar', status))
 
-    def test_catalogo_so_expoe_publicados_de_vendedores_aprovados_com_contato_verificado(self):
+    def test_catalogo_so_expoe_publicados_de_vendedores_aprovados(self):
         for seller in ['approved', 'pending', 'suspended']:
             for status in ['pending', 'published', 'paused', 'sold', 'rejected', 'removed']:
                 self.listing(seller, status)
