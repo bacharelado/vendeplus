@@ -9,7 +9,7 @@ export function decodeListings(payload:unknown):Listing[]{
     if(item.priceCents!==null&&(!Number.isSafeInteger(item.priceCents)||Number(item.priceCents)<=0))throw new Error('Preço inválido');
     const image=typeof item.image==='string'&&/^https:\/\//i.test(item.image)?item.image:undefined;
     const videoId=typeof item.videoId==='string'&&/^[A-Za-z0-9_-]{11}$/.test(item.videoId)?item.videoId:undefined;
-    return {...item,image,videoId,canContact:item.canContact===true} as Listing;
+    return {...item,image,videoId,canContact:item.canContact===true||item.canContact===1,profileComplete:item.profileComplete===true||item.profileComplete===1,whatsappVerified:item.whatsappVerified===true||item.whatsappVerified===1} as Listing;
   });
 }
 export async function fetchCatalog(signal:AbortSignal):Promise<Listing[]>{
