@@ -5,11 +5,13 @@ import {AdminQueue} from './AdminQueue';
 import {AdminPasswordBar} from './AdminPasswordBar';
 import {AdminSellers} from './AdminSellers';
 import {AdminListings,AdminAllListings} from './AdminListings';
+import {AdminAutoPublishedListings} from './AdminAutoPublishedListings';
 import {AdminReports} from './AdminReports';
-import type {AdminActions,AdminListing,AdminOffer,AdminReport,AdminSeller,AdminStats} from './types';
+import type {AdminActions,AdminAutoPublished,AdminListing,AdminOffer,AdminReport,AdminSeller,AdminStats} from './types';
 
 // Painel admin em uma tela, na ordem do trabalho:
-// fila → senha (fixa) → vendedores → ofertas → denúncias → anúncios.
+// fila → senha (fixa) → vendedores → ofertas → publicados sozinhos →
+// denúncias → anúncios.
 // Dono do estado e das chamadas admin; SellerArea só entrega conta,
 // executor de ações e os avisos (erro/notice) da página.
 export function AdminPanel({account,busy,execute,notify,reportError}:{
@@ -24,22 +26,24 @@ export function AdminPanel({account,busy,execute,notify,reportError}:{
  const [stats,setStats]=useState<AdminStats|null>(null);
  const [sellers,setSellers]=useState<AdminSeller[]>([]);
  const [listings,setListings]=useState<AdminListing[]>([]);
+ const [autoPublished,setAutoPublished]=useState<AdminAutoPublished[]>([]);
  const [loading,setLoading]=useState(true);
  const [loadFailed,setLoadFailed]=useState(false);
  const [password,setPassword]=useState('');
  const [sellerFilter,setSellerFilter]=useState('acao');
  const passwordRef=useRef<HTMLInputElement>(null);
 
- // Mesmas cinco chamadas de antes, em paralelo.
+ // Chamadas admin em paralelo, incluindo a conferência dos automáticos.
  const refresh=async()=>{
-  const [pending,queue,overview,people,listingRows]=await Promise.all([
+  const [pending,queue,overview,people,listingRows,automatic]=await Promise.all([
    accountApi('moderation'),
    accountApi('admin/reports'),
    accountApi('admin/stats'),
    accountApi('admin/sellers'),
    accountApi('admin/listings'),
+   accountApi('admin/auto-published'),
   ]);
-  setOffers(pending.listings);setReports(queue.reports);setStats(overview);setSellers(people.sellers);setListings(listingRows.listings);
+  setOffers(pending.listings);setReports(queue.reports);setStats(overview);setSellers(people.sellers);setListings(listingRows.listings);setAutoPublished(automatic.events);
  };
  const load=()=>{
   setLoading(true);setLoadFailed(false);
@@ -88,6 +92,7 @@ export function AdminPanel({account,busy,execute,notify,reportError}:{
   <AdminPasswordBar password={password} onChange={setPassword} inputRef={passwordRef} busy={busy}/>
   <AdminSellers sellers={sellers} accountId={account.id} filter={sellerFilter} onFilterChange={setSellerFilter} actions={actions}/>
   <AdminListings offers={offers} actions={actions}/>
+  <AdminAutoPublishedListings events={autoPublished}/>
   <AdminReports reports={reports} sellers={sellers} accountId={account.id} actions={actions}/>
   <AdminAllListings listings={listings} actions={actions}/>
  </div>;
