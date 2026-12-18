@@ -4,7 +4,10 @@ import {listingNotice} from '../src/lib/listing-notice.mjs';
 test('aviso respeita anúncios pausados, vendidos e em conferência',()=>{
  assert.match(listingNotice('paused'),/continua pausado/);
  assert.match(listingNotice('sold'),/continua marcado como vendido/);
- assert.match(listingNotice('pending'),/antes de publicar/);
+ assert.match(listingNotice('pending'),/em verificação/);
+ assert.match(listingNotice('pending'),/confirme seu WhatsApp/);
+ assert.match(listingNotice('pending'),/mesmo dia/);
+ assert.doesNotMatch(listingNotice('pending'),/já aparece/);
  assert.match(listingNotice('published'),/já aparece/);
  assert.doesNotMatch(listingNotice(undefined),/já aparece/);
 });
