@@ -349,7 +349,7 @@ export async function handleAccount(context:Context){
   if(path==='/admin/sellers'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const schema=await emailSchema(db);
-    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id ORDER BY a.created_at DESC LIMIT 200").all();
+    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id ORDER BY a.created_at DESC LIMIT 200").all();
     return reply({sellers:items.results,emailVerification:{available:schema,configured:emailConfigured(env)}});
   }
   if(path==='/admin/listings'&&request.method==='GET'){

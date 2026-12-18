@@ -6,7 +6,7 @@ SELECT l.id,l.title,l.description,l.price_cents AS priceCents,l.category,l.condi
        COALESCE(s.verified_whatsapp=s.whatsapp,0) AS whatsappVerified,'PUBLICADO' AS status
 FROM marketplace_listings l
 JOIN marketplace_sellers s ON s.id=l.seller_id
-JOIN marketplace_accounts a ON a.id=s.id
+LEFT JOIN marketplace_accounts a ON a.id=s.id
 LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id
 LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id
 WHERE l.status='published' AND s.status='approved'
