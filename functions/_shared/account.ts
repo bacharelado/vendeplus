@@ -246,7 +246,7 @@ export async function handleAccount(context:Context){
     const values=listingData(data),videoId=data.videoUrl===undefined?(typeof current.videoId==='string'?current.videoId:null):listingVideo(data);
     // Editing cannot reopen a sold/paused listing or bypass an existing review.
     const status=['sold','paused'].includes(String(current.status))?String(current.status):
-     (['pending','rejected'].includes(String(current.status))||!sellerCanPublish(account)||(videoId!==current.videoId&&!!videoId)||moderateOffer(String(values[0]),String(values[1]))==='review'?'pending':'published');
+     (['pending','rejected'].includes(String(current.status))||!sellerCanPublish(account)||(videoId!==current.videoId&&!!videoId)||moderateOffer(String(values[0]),String(values[1]))==='review'||(typeof values[2]==='number'&&values[2]>AUTO_APPROVAL_MAX_PRICE_CENTS)?'pending':'published');
     // A concurrent removal/moderation decision must not be undone by a stale edit.
     const results=await db.batch([
      db.prepare('UPDATE marketplace_listings SET title=?,description=?,price_cents=?,category=?,condition=?,fulfillment=?,video_id=?,status=? WHERE id=? AND seller_id=? AND status=?').bind(...values,videoId,status,id,account.id,current.status),

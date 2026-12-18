@@ -115,3 +115,16 @@ test('editar pendente corrigindo o preço publica sem clique do admin',async()=>
  assert.equal(edited.body.status,'published');
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,1);
 });
+
+test('editar anúncio publicado para preço acima do teto volta para análise',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration('teto@example.invalid'));
+ readySeller(h,owner.body.account.id);
+ const created=await h.request('listings','POST',offer(),owner.cookie);
+ h.sqlite.prepare("UPDATE marketplace_listings SET image_url='https://preview.vendeplus.pages.dev/api/media/foto.png' WHERE id=?").run(created.body.id);
+ const list=await h.request('listings','GET',undefined,owner.cookie);
+ assert.equal(list.body.listings[0].status,'published');
+ const edited=await h.request('listings/'+created.body.id,'PATCH',{...offer({priceCents:AUTO_APPROVAL_MAX_PRICE_CENTS+100}),action:'edit'},owner.cookie);
+ assert.equal(edited.status,200);
+ assert.equal(edited.body.status,'pending');
+ assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
+});
