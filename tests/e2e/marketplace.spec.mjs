@@ -472,7 +472,7 @@ test('metadados do VENDE+ descrevem o projeto sem inventar ofertas',async({page}
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content','pt_BR');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content',/Itacoatiara/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content',/Itacoatiara/);
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#090a0d');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#16a34a');
 });
 
 test('aba usa título verdadeiro do anúncio aberto',async({page})=>{

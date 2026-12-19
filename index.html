@@ -32,8 +32,8 @@
     <noscript>Ative o JavaScript no navegador para consultar os anúncios e acessar sua conta no VENDE+.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
+    <script type="module">
+      if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
       }
     </script>
