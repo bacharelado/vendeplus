@@ -6,7 +6,7 @@ import {catalogQuery} from '../functions/_shared/catalog-query.ts';
 import {autoApprovalBlockers,AUTO_APPROVAL_MAX_PRICE_CENTS,AUTO_APPROVAL_MIN_ACCOUNT_AGE_SECONDS} from '../functions/_shared/auto-approval.ts';
 
 const eligible={
- emailVerified:true,contactVerified:true,sellerStatus:'pending',hasPhoto:true,
+ emailVerified:true,profileComplete:true,sellerStatus:'pending',hasPhoto:true,
  priceCents:7000,title:'Assistência técnica Samsung',description:'Software, firmware e diagnóstico com o dono presente.',
  videoId:null,accountAgeSeconds:AUTO_APPROVAL_MIN_ACCOUNT_AGE_SECONDS,hasApprovedListingBefore:false,
 };
@@ -21,7 +21,7 @@ test('regras: anúncio dentro do padrão não tem bloqueio',()=>{
 test('regras: cada fuga segura o anúncio em pending',()=>{
  const cases=[
   [{emailVerified:false},'email_nao_confirmado'],
-  [{contactVerified:false},'whatsapp_nao_confirmado'],
+  [{profileComplete:false},'perfil_incompleto'],
   [{sellerStatus:'suspended'},'vendedor_suspenso'],
   [{hasPhoto:false},'sem_foto'],
   [{priceCents:null},'preco_ausente'],
@@ -47,11 +47,13 @@ function harness(){
 }
 const registration=email=>({name:'Vendedora de teste',email,password:'Senha longa para teste 2026!',whatsapp:'5592000000000',neighborhood:'Poranga II',acceptContact:true});
 const offer=(change={})=>({requestId:crypto.randomUUID(),title:'Item de teste automático',description:'Item para testar a aprovação automática.',priceCents:7000,category:'Casa',condition:'Usado',fulfillment:'Retirada combinada',neighborhood:'Poranga II',...change});
-// E-mail e WhatsApp confirmados, conta antiga, vendedor ainda `pending`:
-// é o estado em que antes só o clique do admin publicava.
+// E-mail confirmado, perfil completo, conta antiga, vendedor `pending`,
+// SEM WhatsApp confirmado: publica sozinho pelo perfil, não pelo número.
 function readySeller(h,id){
  h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch(),created_at=unixepoch()-7200 WHERE id=?').run(id);
- h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=whatsapp WHERE id=?').run(id);
+ h.sqlite.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,full_name,reference_point,social_url,declaration_accepted_at,declaration_ip)
+  VALUES(?,'https://example.invalid/foto.png','Vendedora Teste Silva','Perto da praça','https://instagram.com/teste',unixepoch(),'203.0.113.1')
+  ON CONFLICT(seller_id) DO UPDATE SET avatar_url=excluded.avatar_url,full_name=excluded.full_name,reference_point=excluded.reference_point,social_url=excluded.social_url,declaration_accepted_at=excluded.declaration_accepted_at`).run(id);
 }
 
 test('auto-aprovação publica pendente com foto e aprova o vendedor junto',async()=>{
@@ -85,7 +87,7 @@ test('pendente fora das regras continua pending para o administrador',async()=>{
  assert.ok(semFoto.body.id>0);
 });
 
-test('conta muito nova, sem e-mail ou sem WhatsApp não auto-aprova',async()=>{
+test('conta muito nova, sem e-mail ou sem perfil completo não auto-aprova',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration('nova@example.invalid'));
  const created=await h.request('listings','POST',offer(),owner.cookie);
  h.sqlite.prepare("UPDATE marketplace_listings SET image_url='https://preview.vendeplus.pages.dev/api/media/foto.png' WHERE id=?").run(created.body.id);
@@ -99,9 +101,9 @@ test('conta muito nova, sem e-mail ou sem WhatsApp não auto-aprova',async()=>{
  list=await h.request('listings','GET',undefined,owner.cookie);
  assert.equal(list.body.listings[0].status,'pending','sem e-mail confirmado');
  h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(owner.body.account.id);
- h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=NULL WHERE id=?').run(owner.body.account.id);
+ h.sqlite.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=NULL WHERE seller_id=?').run(owner.body.account.id);
  list=await h.request('listings','GET',undefined,owner.cookie);
- assert.equal(list.body.listings[0].status,'pending','sem WhatsApp confirmado');
+ assert.equal(list.body.listings[0].status,'pending','sem perfil completo');
  assert.equal(h.sqlite.prepare(catalogQuery).all().length,0);
 });
 

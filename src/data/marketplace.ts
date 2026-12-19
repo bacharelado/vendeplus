@@ -23,6 +23,8 @@ export type Listing = {
   videoId?:string;
   fulfillment:string;
   canContact?:boolean;
+  profileComplete?:boolean;
+  whatsappVerified?:boolean;
   status:'PUBLICADO';
   createdAt:number;
 };

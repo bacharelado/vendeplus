@@ -66,14 +66,14 @@ function emailSchema(db:Database){
  }
  return cached;
 }
-const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,'+(schema?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+(schema?'1':'0')+' AS emailVerificationAvailable';
-// A vitrine só pode receber anúncios de vendedores aprovados, com WhatsApp
-// verificado (A1) e, após a migration 0009, e-mail confirmado (M5).
-function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.contactVerified)===1&&Number(account.emailVerified??1)===1}
+const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,(p.avatar_url LIKE \'https://%\' AND length(trim(COALESCE(p.full_name,\'\')))>=5 AND instr(trim(p.full_name),\' \')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,\'\')))>=3 AND p.social_url LIKE \'https://%\' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,'+(schema?'COALESCE(a.email_verified_at IS NOT NULL,0)':'1')+' AS emailVerified,'+(schema?'1':'0')+' AS emailVerificationAvailable';
+// Publicação direta exige vendedor aprovado, perfil completo e e-mail
+// confirmado. WhatsApp confirmado é selo opcional, não porteiro.
+function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.profileComplete)===1&&Number(account.emailVerified??1)===1}
 export async function session(db:Database,request:Request){
  const token=tokenFrom(request);if(!token)return null;
  const schema=await emailSchema(db);
- return db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
+ return db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_sessions t JOIN marketplace_accounts a ON a.id=t.account_id JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE t.token_hash=? AND t.expires_at>unixepoch() AND s.status!='suspended'`).bind(hash(token)).first();
 }
 const EMAIL_TOKEN_TTL_SECONDS=172800;
 async function issueEmailVerification(db:Database,env:EmailEnv,request:Request,accountId:string,email:string,name:string){
@@ -165,7 +165,7 @@ export async function handleAccount(context:Context){
      try{const sent=await issueEmailVerification(db,env,request,id,email,name);emailVerification={required:true,sent:sent.sent,configured:sent.configured}}
      catch{console.error('VENDEPLUS_EMAIL_VERIFICATION_PENDING',{accountId:id})}
     }else console.error('VENDEPLUS_EMAIL_MIGRATION_PENDING',{accountId:id});
-    return reply({account:await db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.id=?`).bind(id).first(),emailVerification},201,{'Set-Cookie':cookie(token)});
+    return reply({account:await db.prepare(`SELECT ${accountFields(schema)} FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE a.id=?`).bind(id).first(),emailVerification},201,{'Set-Cookie':cookie(token)});
    }
    const credentials=await db.prepare('SELECT a.id,a.password_hash,a.role,s.status FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id WHERE a.email=?').bind(email).first();
    const dummy='scrypt-16384-8-5$00000000000000000000000000000000$'+'0'.repeat(64);
@@ -214,7 +214,7 @@ export async function handleAccount(context:Context){
   }
   if(path==='/profile'&&request.method==='GET'){
    await db.prepare("UPDATE marketplace_sellers SET contact_code=lower(hex(randomblob(4)))||char(58)||(unixepoch()+604800) WHERE id=? AND verified_whatsapp IS NOT whatsapp AND (contact_code IS NULL OR instr(contact_code,':')=0 OR CAST(substr(contact_code,10) AS INTEGER)<=unixepoch())").bind(account.id).run();
-   const profile=await db.prepare("SELECT s.display_name AS name,s.whatsapp,substr(s.contact_code,1,8) AS contactCode,s.profile_contact AS profileContact,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,a.neighborhood,COALESCE(p.bio,'') AS bio,p.slug,COALESCE(p.seller_type,'person') AS sellerType,COALESCE(p.business_name,'') AS businessName,p.avatar_url AS avatarUrl,p.cover_url AS coverUrl FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?").bind(account.id).first();
+   const profile=await db.prepare("SELECT s.display_name AS name,s.whatsapp,substr(s.contact_code,1,8) AS contactCode,s.profile_contact AS profileContact,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,a.neighborhood,COALESCE(p.bio,'') AS bio,p.slug,COALESCE(p.seller_type,'person') AS sellerType,COALESCE(p.business_name,'') AS businessName,p.avatar_url AS avatarUrl,p.cover_url AS coverUrl,COALESCE(p.full_name,'') AS fullName,COALESCE(p.reference_point,'') AS referencePoint,p.social_url AS socialUrl,p.declaration_accepted_at AS declarationAcceptedAt,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete FROM marketplace_sellers s JOIN marketplace_accounts a ON a.id=s.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE s.id=?").bind(account.id).first();
    return reply({profile});
   }
   if(path==='/contact'&&request.method==='PATCH'){
@@ -230,12 +230,35 @@ export async function handleAccount(context:Context){
    const name=text(data.name,2,80),bio=typeof data.bio==='string'?data.bio.trim():'',sellerType=data.sellerType==='business'?'business':'person';
    const businessName=typeof data.businessName==='string'?data.businessName.trim():'';
    const slug=typeof data.slug==='string'?data.slug.trim().toLowerCase():'';
-   if(bio.length>600||businessName.length>80)throw new Failure('Perfil muito longo.');
+   const fullName=typeof data.fullName==='string'?data.fullName.trim().replace(/\s+/g,' '):'';
+   const referencePoint=typeof data.referencePoint==='string'?data.referencePoint.trim():'';
+   const neighborhood=data.neighborhood===undefined?String(account.neighborhood||''):validNeighborhood(data.neighborhood);
+   const avatarUrl=typeof data.avatarUrl==='string'&&data.avatarUrl.trim()?data.avatarUrl.trim():null;
+   const socialUrl=typeof data.socialUrl==='string'&&data.socialUrl.trim()?data.socialUrl.trim():null;
+   const declaration=data.declaration===true;
+   if(bio.length>600||businessName.length>80||fullName.length>120||referencePoint.length>160)throw new Failure('Perfil muito longo.');
+   if(fullName&&(fullName.length<5||!fullName.includes(' ')))throw new Failure('Informe seu nome completo (nome e sobrenome). Ele fica interno, não aparece na vitrine.');
+   if(!neighborhood)throw new Failure('Informe seu bairro.');
+   for(const [url,label] of [[avatarUrl,'foto'],[socialUrl,'rede social']] as const){
+    if(url){let parsed:URL;try{parsed=new URL(url)}catch{throw new Failure('Link de '+label+' inválido.')}
+     if(parsed.protocol!=='https:'||url.length>500)throw new Failure('Use um link HTTPS válido de '+label+'.')}}
+   if(socialUrl&&!/(^|\.)(instagram\.com|facebook\.com)$/i.test(new URL(socialUrl).hostname))throw new Failure('Informe seu Instagram ou Facebook (link instagram.com ou facebook.com).');
    if(slug&&(!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])?$/.test(slug)||reservedSlugs.has(slug)))throw new Failure('Escolha um @nome com 3 a 40 caracteres, letras, números ou hífen.');
    if(sellerType==='business'&&!businessName)throw new Failure('Informe o nome da loja ou negócio.');
    if(slug){const owner=await db.prepare('SELECT seller_id FROM marketplace_seller_profiles WHERE lower(slug)=? AND seller_id!=?').bind(slug,account.id).first();if(owner)throw new Failure('Este @nome já está em uso.',409)}
-   await db.batch([db.prepare('UPDATE marketplace_sellers SET display_name=? WHERE id=?').bind(name,account.id),db.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,bio,slug,seller_type,business_name) VALUES (?,?,?,?,?) ON CONFLICT(seller_id) DO UPDATE SET bio=excluded.bio,slug=excluded.slug,seller_type=excluded.seller_type,business_name=excluded.business_name`).bind(account.id,bio,slug||null,sellerType,businessName)]);
-   return reply({ok:true});
+   const ip=(request.headers.get('CF-Connecting-IP')||request.headers.get('X-Forwarded-For')?.split(',')[0]||'').trim().slice(0,64)||null;
+   await db.batch([
+    db.prepare('UPDATE marketplace_sellers SET display_name=? WHERE id=?').bind(name,account.id),
+    db.prepare('UPDATE marketplace_accounts SET neighborhood=? WHERE id=?').bind(neighborhood,account.id),
+    db.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,bio,slug,seller_type,business_name,avatar_url,full_name,reference_point,social_url,declaration_accepted_at,declaration_ip)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(seller_id) DO UPDATE SET bio=excluded.bio,slug=excluded.slug,seller_type=excluded.seller_type,
+      business_name=excluded.business_name,avatar_url=excluded.avatar_url,full_name=excluded.full_name,reference_point=excluded.reference_point,
+      social_url=excluded.social_url,declaration_accepted_at=excluded.declaration_accepted_at,declaration_ip=excluded.declaration_ip`)
+     .bind(account.id,bio,slug||null,sellerType,businessName,avatarUrl,fullName,referencePoint,socialUrl,declaration?Math.floor(Date.now()/1000):null,declaration?ip:null)]);
+   // Completou o perfil: pendentes dentro das regras publicam sozinhos.
+   let autoPublished=0;try{autoPublished=await autoApprovePendingListings(db,account.id)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:account.id})}
+   const profileComplete=Boolean(avatarUrl&&fullName&&neighborhood&&referencePoint.length>=3&&socialUrl&&declaration);
+   return reply({ok:true,profileComplete,autoPublished});
   }
   const own=/^\/listings\/(\d+)$/.exec(path);
   if(own&&request.method==='PATCH'){
@@ -326,7 +349,7 @@ export async function handleAccount(context:Context){
   if(path==='/admin/sellers'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const schema=await emailSchema(db);
-    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id ORDER BY a.created_at DESC LIMIT 200").all();
+    const items=await db.prepare("SELECT a.id,a.email,a.neighborhood,a.role,a.created_at AS createdAt,s.display_name AS name,s.status,s.whatsapp,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id ORDER BY a.created_at DESC LIMIT 200").all();
     return reply({sellers:items.results,emailVerification:{available:schema,configured:emailConfigured(env)}});
   }
   if(path==='/admin/listings'&&request.method==='GET'){
@@ -358,7 +381,7 @@ export async function handleAccount(context:Context){
   if(path==='/admin/stats'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     const sellers=await db.prepare('SELECT COUNT(*) AS total FROM marketplace_accounts').first();
-    const published=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp").first();
+    const published=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved'").first();
     const reports=await db.prepare("SELECT (SELECT COUNT(*) FROM marketplace_reports WHERE status='open')+(SELECT COUNT(*) FROM marketplace_seller_reports WHERE status='open') AS total").first();
     const listings=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings WHERE status!='removed'").first();
     return reply({sellers:Number(sellers?.total||0),published:Number(published?.total||0),reports:Number(reports?.total||0),listings:Number(listings?.total||0)});
@@ -387,15 +410,16 @@ export async function handleAccount(context:Context){
   if(adminSeller&&request.method==='POST'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     if(!['suspended','approved'].includes(String(data.status)))throw new Failure('Status inválido.');
-    // O admin pode aprovar a própria conta de vendedor (com reauth e WhatsApp
-    // verificado, pela regra do UPDATE abaixo), mas nunca suspender a si mesmo.
+    // O admin pode aprovar a própria conta de vendedor (com reauth), mas
+    // nunca suspender a si mesmo. WhatsApp confirmado não é mais porteiro.
     if(adminSeller[1]===account.id&&data.status==='suspended')throw new Failure('Não é permitido bloquear a própria conta.',409);
     await requireAdminReauth(db,account,data);
     const [update]=await db.batch([
-      db.prepare("UPDATE marketplace_sellers SET status=CASE WHEN ?='approved' AND verified_whatsapp IS NOT whatsapp THEN 'pending' ELSE ? END WHERE id=?").bind(data.status,data.status,adminSeller[1]),
+      db.prepare('UPDATE marketplace_sellers SET status=? WHERE id=?').bind(data.status,adminSeller[1]),
       ...(data.status==='suspended'?[db.prepare('DELETE FROM marketplace_sessions WHERE account_id=?').bind(adminSeller[1])]:[])
     ]);
     if(!(update as {meta:{changes:number}}).meta.changes)throw new Failure('Vendedor não encontrado.',404);
+    if(data.status==='approved'){try{await autoApprovePendingListings(db,adminSeller[1])}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:adminSeller[1]})}}
     return reply({ok:true});
   }
   if(path.startsWith('/moderation')){
@@ -417,10 +441,10 @@ export async function handleAccount(context:Context){
     const schema=await emailSchema(db);
     const emailGate=schema?" AND EXISTS (SELECT 1 FROM marketplace_accounts a WHERE a.id=marketplace_listings.seller_id AND a.email_verified_at IS NOT NULL)":"";
     const [updated]=await db.batch([
-     db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='pending' AND (?='rejected' OR (EXISTS (SELECT 1 FROM marketplace_sellers s WHERE s.id=marketplace_listings.seller_id AND s.status='approved' AND s.verified_whatsapp=s.whatsapp)"+emailGate+"))").bind(data.status,id,data.status),
+     db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='pending' AND (?='rejected' OR (EXISTS (SELECT 1 FROM marketplace_sellers s WHERE s.id=marketplace_listings.seller_id AND s.status='approved')"+emailGate+"))").bind(data.status,id,data.status),
      db.prepare("INSERT INTO marketplace_moderation_log(admin_id,listing_id,action) SELECT ?,?,? WHERE changes()=1").bind(account.id,id,data.status)
     ]);
-    if(!(updated as {meta:{changes:number}}).meta.changes)throw new Failure('Confira o e-mail, o contato do vendedor e a situação atual do anúncio.',409);
+    if(!(updated as {meta:{changes:number}}).meta.changes)throw new Failure('Confira o e-mail e a situação atual do anúncio.',409);
     return reply({ok:true});
    }
   }

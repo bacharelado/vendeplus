@@ -13,7 +13,7 @@ const summary={};
 for(const name of ['production','preview']){
  const id=project.deployment_configs?.[name]?.d1_databases?.MARKETPLACE_DB?.id;
  if(!id){summary[name]={databaseBound:false};continue}
- const result=await call('/d1/database/'+id+'/query',`SELECT 'total' AS state,COUNT(*) AS total FROM marketplace_listings UNION ALL SELECT l.status,COUNT(*) FROM marketplace_listings l GROUP BY l.status UNION ALL SELECT 'public_visible',COUNT(*) FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved' AND s.verified_whatsapp=s.whatsapp`);
+ const result=await call('/d1/database/'+id+'/query',`SELECT 'total' AS state,COUNT(*) AS total FROM marketplace_listings UNION ALL SELECT l.status,COUNT(*) FROM marketplace_listings l GROUP BY l.status UNION ALL SELECT 'public_visible',COUNT(*) FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved'`);
  summary[name]={databaseBound:true,counts:result[0]?.results};
 }
 const text=JSON.stringify(summary,null,2);

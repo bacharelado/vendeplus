@@ -262,13 +262,13 @@ test('serviço pode ser publicado sob orçamento',async({page})=>{
  await expect(page.locator('.account-offer')).toContainText('Sob orçamento');
 });
 
-test('anúncio pendente diz o próximo passo e leva a confirmar o WhatsApp',async({page})=>{
+test('anúncio pendente diz o próximo passo e leva a completar o perfil',async({page})=>{
  await catalog(page);await seller(page,{status:'pending'});await fillListing(page);
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();
  const notice=page.getByRole('status').filter({hasText:'Anúncio salvo e em verificação.'});
- await expect(notice).toContainText('confirme seu e-mail e seu WhatsApp');
+ await expect(notice).toContainText('confirme seu e-mail e complete seu perfil');
  await expect(notice).toContainText('entra sozinho');
- await notice.getByRole('link',{name:'Confirmar meu WhatsApp em Minha área →'}).click();
+ await notice.getByRole('link',{name:'Completar meu perfil em Minha área →'}).click();
  await expect(page.getByRole('heading',{name:'Meu WhatsApp',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'1. Confirmar meu número',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'2. Trocar número ou preferências',exact:true})).toBeVisible();
@@ -437,7 +437,7 @@ test('perfil aguarda carregamento, permite salvar e persiste após recarregar',a
  await expect(page.getByRole('textbox',{name:'Nome público',exact:true})).toHaveValue('Nome carregado');
  await page.getByRole('textbox',{name:'Nome público',exact:true}).fill('Nome atualizado no teste');
  await page.getByRole('button',{name:'Salvar perfil',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'Perfil atualizado com sucesso.'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Perfil salvo, mas ainda incompleto'})).toBeVisible();
  expect(profile.name).toBe('Nome atualizado no teste');
  await page.reload();await page.locator('.profile-settings summary').click();
  await expect(page.getByRole('textbox',{name:'Nome público',exact:true})).toHaveValue('Nome atualizado no teste');

@@ -17,7 +17,7 @@ const offer=()=>({requestId:crypto.randomUUID(),title:'Item publicado sozinho',d
 test('endpoint admin lista eventos auto_published sem dados de contato',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration('auto-lista@example.invalid'));
  h.sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch(),created_at=unixepoch()-7200 WHERE id=?').run(owner.body.account.id);
- h.sqlite.prepare('UPDATE marketplace_sellers SET verified_whatsapp=whatsapp WHERE id=?').run(owner.body.account.id);
+ h.sqlite.prepare(`INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,full_name,reference_point,social_url,declaration_accepted_at) VALUES(?,'https://example.invalid/foto.png','Vendedora Teste Silva','Perto da praça','https://instagram.com/teste',unixepoch())`).run(owner.body.account.id);
  const created=await h.request('listings','POST',offer(),owner.cookie);
  assert.equal(created.status,201);
  h.sqlite.prepare("UPDATE marketplace_listings SET image_url='https://preview.vendeplus.pages.dev/api/media/foto.png' WHERE id=?").run(created.body.id);
