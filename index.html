@@ -3,8 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#090a0d" />
+    <meta name="theme-color" content="#16a34a" />
+    <meta name="application-name" content="VENDE+" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="VENDE+" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
     <meta name="description" content="Encontre ofertas em todos os bairros de Itacoatiara. Explore o VENDE+ sem cadastro e fale direto com vendedores pelo WhatsApp." />
     <link rel="canonical" href="https://vendeplus.pages.dev/" />
     <meta property="og:type" content="website" />
@@ -25,5 +32,10 @@
     <noscript>Ative o JavaScript no navegador para consultar os anúncios e acessar sua conta no VENDE+.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+      }
+    </script>
   </body>
 </html>
