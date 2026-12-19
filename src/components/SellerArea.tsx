@@ -31,7 +31,6 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  const [contact,setContact]=useState({whatsapp:'',profileContact:false,contactVerified:false,contactCode:''});
  const [lastPublished,setLastPublished]=useState<number|null>(null);
  const [pendingNotice,setPendingNotice]=useState(false);
- const scrollToWhatsapp=()=>document.getElementById('meu-whatsapp')?.scrollIntoView({behavior:'smooth',block:'start'});
  const [offerFilter,setOfferFilter]=useState('all'),[offerQuery,setOfferQuery]=useState('');
  const [photoRetry,setPhotoRetry]=useState<PhotoAttempt|null>(null);
  const initializedEdit=useRef<number|undefined>(undefined);
@@ -113,7 +112,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  if(loading||!account&&!admin&&(view==='publicar'||view==='area')||account&&(!admin||account.role==='admin')&&readyAccount!==account.id)return <div className="catalog-loading" role="status">Carregando sua conta…</div>;
  return <section className="account-area">
   <div className="page-heading"><span className="eyebrow">Marketplace VENDE+ ITA · Itacoatiara</span><h1>{admin?'Administração do site.':view==='publicar'?(editId?'Editar anúncio.':'Publicar anúncio.'):view==='area'?'Minha área.':register?'Crie sua conta.':'Entre na sua conta.'}</h1><p>{account?'Olá, '+account.name+'.':register?'Use nome, e-mail, bairro e WhatsApp para criar sua conta. Depois, adicione o produto e publique.':'Entre para publicar e gerenciar seus anúncios. Quem compra não precisa de conta.'}</p></div>
-  {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<div role="status" className="account-notice"><p>{notice}</p>{lastPublished&&<a className="text-link" href={listingHref(lastPublished)}>Ver meu anúncio na vitrine →</a>}{pendingNotice&&!contact.contactVerified&&(view==='area'?<button type="button" className="button primary" onClick={scrollToWhatsapp}>Confirmar meu WhatsApp →</button>:<a className="button primary" href={ROUTES.account}>Confirmar meu WhatsApp em Minha área →</a>)}</div>}
+  {error&&<p role="alert" className="form-error">{error}</p>}{notice&&<div role="status" className="account-notice"><p>{notice}</p>{lastPublished&&<a className="text-link" href={listingHref(lastPublished)}>Ver meu anúncio na vitrine →</a>}{pendingNotice&&!profileComplete&&<a className="button primary" href={ROUTES.account}>Completar meu perfil em Minha área →</a>}</div>}
   {photoRetry&&<div className="panel"><p>A foto escolhida continua disponível enquanto esta página estiver aberta.</p><Button disabled={busy} onClick={()=>void execute(async()=>{const warning=await uploadPhoto(photoRetry);setPhotoRetry(null);setNotice('Foto salva no anúncio.'+warning);await refresh()})}>Tentar enviar a foto novamente</Button></div>}
   {view==='publicar'&&<a className="back" href={ROUTES.account}>← Voltar à Minha área</a>}
   {view==='publicar'&&!showForm&&notice&&<Button disabled={busy} onClick={startAnother}>Publicar outro anúncio</Button>}
