@@ -24,6 +24,11 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
       await db.prepare(`SELECT whatsapp FROM marketplace_sellers WHERE id=? AND status='approved' AND profile_contact=1`).bind(seller).first();
     if(typeof contact?.whatsapp!=='string'||!/^55\d{10,11}$/.test(contact.whatsapp))
       return fail('Este contato está indisponível. Volte à vitrine para ver as ofertas atuais.',404);
+    // Contagem best-effort do clique: nunca atrapalha o redirecionamento pro WhatsApp.
+    try{
+      const day=Math.floor(Date.now()/1000/86400);
+      await db.prepare('INSERT INTO marketplace_contact_clicks(day,clicks) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET clicks=clicks+1').bind(day).run();
+    }catch{/* contador indisponível não pode bloquear o comprador */}
     const destination=new URL('https://wa.me/'+contact.whatsapp);
     const message=listing!==null?'Olá! Tenho interesse no anúncio '+contact.title+' que vi no VENDE+. '+url.origin+'/#anuncio-'+listing:
       'Olá! Encontrei sua vitrine no VENDE+ e gostaria de conversar sobre seus anúncios.';

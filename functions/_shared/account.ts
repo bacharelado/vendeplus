@@ -384,7 +384,21 @@ export async function handleAccount(context:Context){
     const published=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='published' AND s.status='approved'").first();
     const reports=await db.prepare("SELECT (SELECT COUNT(*) FROM marketplace_reports WHERE status='open')+(SELECT COUNT(*) FROM marketplace_seller_reports WHERE status='open') AS total").first();
     const listings=await db.prepare("SELECT COUNT(*) AS total FROM marketplace_listings WHERE status!='removed'").first();
-    return reply({sellers:Number(sellers?.total||0),published:Number(published?.total||0),reports:Number(reports?.total||0),listings:Number(listings?.total||0)});
+    // Contador de visitas (M-contador): dia é o mesmo corte usado em todo o
+    // projeto (unixepoch()/86400), não um fuso horário local.
+    const day=Math.floor(Date.now()/1000/86400);
+    const visitsToday=await db.prepare('SELECT visits AS total FROM marketplace_visit_stats WHERE day=?').bind(day).first();
+    const visitsTotal=await db.prepare('SELECT COALESCE(SUM(visits),0) AS total FROM marketplace_visit_stats').first();
+    const devicesToday=await db.prepare('SELECT COUNT(*) AS total FROM marketplace_visit_devices WHERE day=?').bind(day).first();
+    const devicesTotal=await db.prepare('SELECT COUNT(DISTINCT device_hash) AS total FROM marketplace_visit_devices').first();
+    const contactsToday=await db.prepare('SELECT clicks AS total FROM marketplace_contact_clicks WHERE day=?').bind(day).first();
+    const contactsTotal=await db.prepare('SELECT COALESCE(SUM(clicks),0) AS total FROM marketplace_contact_clicks').first();
+    return reply({
+      sellers:Number(sellers?.total||0),published:Number(published?.total||0),reports:Number(reports?.total||0),listings:Number(listings?.total||0),
+      visitsToday:Number(visitsToday?.total||0),visitsTotal:Number(visitsTotal?.total||0),
+      devicesToday:Number(devicesToday?.total||0),devicesTotal:Number(devicesTotal?.total||0),
+      contactClicksToday:Number(contactsToday?.total||0),contactClicksTotal:Number(contactsTotal?.total||0)
+    });
   }
   if(path==='/admin/reports'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
