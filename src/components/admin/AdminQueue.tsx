@@ -35,5 +35,13 @@ export function AdminQueue({pendingApproval,whatsappPending,offersCount,reportsC
    <span>Anúncios registrados <strong>{stats.listings}</strong></span>
    <span>Denúncias abertas <strong>{stats.reports}</strong></span>
   </p>}
+  {stats&&<p className="admin-stats-line">
+   <span>Visitas hoje <strong>{stats.visitsToday}</strong></span>
+   <span>Visitas no total <strong>{stats.visitsTotal}</strong></span>
+   <span>Aparelhos únicos hoje <strong>{stats.devicesToday}</strong></span>
+   <span>Aparelhos únicos no total <strong>{stats.devicesTotal}</strong></span>
+   <span>Cliques no WhatsApp hoje <strong>{stats.contactClicksToday}</strong></span>
+   <span>Cliques no WhatsApp no total <strong>{stats.contactClicksTotal}</strong></span>
+  </p>}
  </section>;
 }
