@@ -3,11 +3,13 @@
    de 52px, pouca informação simultânea, verde VENDE+ no que importa.
    Importado depois de app.css em main.tsx; usa as variáveis do tema. */
 
-.account-area:has(.admin-panel){max-width:980px}
+/* PC: painel de tela larga. Celular não é afetado (a largura é só um teto). */
+.account-area:has(.admin-panel){max-width:1240px}
 .admin-panel{display:grid;gap:30px}
 .admin-panel .panel{padding:20px;border-radius:14px}
 .admin-panel .button{min-height:52px;font-size:.92rem}
 .admin-panel .account-notice{margin:0}
+.admin-panel :is(a,button,input,select,summary,textarea):focus-visible{outline:3px solid #3ddc84;outline-offset:3px}
 .button.danger-outline{background:transparent;border-color:#a02d2d;color:#ff8a8a}
 .button.danger-outline:hover{background:rgba(160,45,45,.14);border-color:#c04545}
 
@@ -21,7 +23,7 @@
 /* Fila: só tarefa que existe, linha grande, primeira em verde. */
 .admin-queue{border-color:rgba(31,170,89,.45);background:linear-gradient(180deg,rgba(31,170,89,.09),transparent 55%),var(--surface)}
 .admin-queue h2{margin:0 0 14px;font-size:1.3rem}
-.admin-queue-tasks{display:grid;gap:10px}
+.admin-queue-tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
 .admin-task{justify-content:flex-start;text-align:left;gap:14px;padding:12px 16px}
 .admin-task-count{display:grid;place-items:center;flex:none;min-width:46px;height:46px;padding:0 8px;border-radius:12px;background:var(--soft);color:#3ddc84;font-family:Manrope,system-ui,sans-serif;font-size:1.3rem;font-weight:800}
 .admin-task.primary .admin-task-count{background:rgba(255,255,255,.18);color:#fff}
@@ -29,6 +31,26 @@
 .admin-queue .field-help{margin:14px 0 0}
 .admin-stats-line{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem}
 .admin-stats-line strong{color:var(--fg)}
+
+/* Números do site: cartões grandes em grade. Rótulo sempre em texto; o verde
+   é só acento (barra no topo e número de hoje), nunca a única pista. */
+.admin-stats{display:grid;gap:16px}
+.admin-stats-title{margin:0;font-size:1.3rem}
+.admin-stats-grid{display:grid;gap:16px}
+.admin-stats-grid-traffic{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-stats-grid-count{grid-template-columns:repeat(4,minmax(0,1fr))}
+.admin-stat{display:grid;align-content:start;gap:10px;min-width:0;padding:22px 22px 20px;border:1px solid var(--border);border-top:4px solid #1faa59;border-radius:16px;background:var(--surface)}
+.admin-stat-label{margin:0;color:var(--muted);font-size:.9rem;font-weight:700;line-height:1.35;letter-spacing:.01em}
+.admin-stat-main{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin:0}
+.admin-stat-number{font-family:Manrope,system-ui,sans-serif;font-size:clamp(2.6rem,4.4vw,4rem);font-weight:800;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--fg);overflow-wrap:anywhere}
+.admin-stat-traffic .admin-stat-number{color:#3ddc84}
+.admin-stat-unit{font-size:.95rem;font-weight:700;color:var(--muted)}
+.admin-stat-sub{margin:0;padding-top:12px;border-top:1px solid var(--border);color:var(--muted);font-size:.9rem}
+.admin-stat-sub strong{color:var(--fg);font-size:1.05rem;font-variant-numeric:tabular-nums}
+.admin-stat-note{margin:0;color:var(--muted);font-size:.84rem;font-weight:600}
+.admin-stat-count.is-alert{border-top-color:#f2c94c;border-color:rgba(242,201,76,.45)}
+.admin-stat-count.is-alert .admin-stat-note{color:#f2c94c}
+.admin-stat-count.is-alert .admin-stat-note::before{content:'⚠ ';}
 
 /* Senha: barra compacta fixa abaixo do topo, sempre ao alcance do dedo. */
 .admin-password{position:sticky;top:84px;z-index:4;padding:16px 18px;box-shadow:0 12px 28px rgba(0,0,0,.35)}
@@ -95,6 +117,13 @@
 
 @media(max-width:760px){
  .admin-panel{gap:26px}
+ .admin-stats-grid{gap:12px}
+ .admin-stats-grid-traffic{grid-template-columns:1fr}
+ .admin-stats-grid-count{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-stat{padding:16px;gap:8px;border-radius:14px}
+ .admin-stat-number{font-size:clamp(2.2rem,11vw,3rem)}
+ .admin-stat-count .admin-stat-number{font-size:clamp(2rem,10vw,2.6rem)}
+ .admin-stat-label{font-size:.84rem}
  .admin-panel .panel{padding:16px}
  .admin-section{scroll-margin-top:150px}
  .admin-password{top:72px;padding:14px}
@@ -107,4 +136,14 @@
  .admin-auto-published-row .admin-badge{align-self:flex-start}
  .admin-listing-row .button{width:100%}
  .admin-history-toggle{width:100%}
+}
+
+/* Tablet: 761–1023px. Tráfego continua em 3 colunas; catálogo em 2. */
+@media(min-width:761px) and (max-width:1023px){
+ .admin-stats-grid-count{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-stat-number{font-size:clamp(2.4rem,6vw,3.2rem)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .admin-stat{transition:border-color .15s ease,transform .15s ease}
+ .admin-stat:not(.is-alert):hover{transform:translateY(-2px);border-color:rgba(31,170,89,.55)}
 }
