@@ -13,6 +13,7 @@ import {formatBRL} from './lib/pricing.mjs';
 import {fetchCatalogPage,fetchListing,type CatalogState} from './lib/api';
 import {ROUTES,MOBILE_NAV,readRoute,listingHref,sellerHref} from './lib/routes.mjs';
 import {SUPPORT_NOTIFY_URL} from './lib/support.mjs';
+import {trackVisit} from './lib/visit.mjs';
 
 function Modal({title,children,onClose}:{title:string;children:ReactNode;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
@@ -53,6 +54,8 @@ export function App(){
     const onHash=()=>{setDialog(null);setNotice('');setRoute(readRoute(location.hash));window.scrollTo(0,0);requestAnimationFrame(()=>mainRef.current?.focus({preventScroll:true}))};
     window.addEventListener('hashchange',onHash);return ()=>window.removeEventListener('hashchange',onHash);
   },[]);
+  // Uma vez por carregamento da página; nunca bloqueia a vitrine (fire-and-forget).
+  useEffect(trackVisit,[]);
   useEffect(()=>{
     if(route.name!=='inicio')return;
     const controller=new AbortController();
