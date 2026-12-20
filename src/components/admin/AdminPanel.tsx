@@ -4,7 +4,7 @@ import {adminQueueCounts} from '../../lib/admin-queue.mjs';
 import {AdminQueue} from './AdminQueue';
 import {AdminPasswordBar} from './AdminPasswordBar';
 import {AdminSellers} from './AdminSellers';
-import {AdminListings,AdminAllListings} from './AdminListings';
+import {AdminListings,AdminAllListings,AdminRemovedListings} from './AdminListings';
 import {AdminAutoPublishedListings} from './AdminAutoPublishedListings';
 import {AdminReports} from './AdminReports';
 import type {AdminActions,AdminAutoPublished,AdminListing,AdminOffer,AdminReport,AdminSeller,AdminStats} from './types';
@@ -26,6 +26,7 @@ export function AdminPanel({account,busy,execute,notify,reportError}:{
  const [stats,setStats]=useState<AdminStats|null>(null);
  const [sellers,setSellers]=useState<AdminSeller[]>([]);
  const [listings,setListings]=useState<AdminListing[]>([]);
+ const [removedListings,setRemovedListings]=useState<AdminListing[]>([]);
  const [autoPublished,setAutoPublished]=useState<AdminAutoPublished[]>([]);
  const [loading,setLoading]=useState(true);
  const [loadFailed,setLoadFailed]=useState(false);
@@ -35,15 +36,16 @@ export function AdminPanel({account,busy,execute,notify,reportError}:{
 
  // Chamadas admin em paralelo, incluindo a conferência dos automáticos.
  const refresh=async()=>{
-  const [pending,queue,overview,people,listingRows,automatic]=await Promise.all([
+  const [pending,queue,overview,people,listingRows,automatic,removedRows]=await Promise.all([
    accountApi('moderation'),
    accountApi('admin/reports'),
    accountApi('admin/stats'),
    accountApi('admin/sellers'),
    accountApi('admin/listings'),
    accountApi('admin/auto-published'),
+   accountApi('admin/removed-listings'),
   ]);
-  setOffers(pending.listings);setReports(queue.reports);setStats(overview);setSellers(people.sellers);setListings(listingRows.listings);setAutoPublished(automatic.events);
+  setOffers(pending.listings);setReports(queue.reports);setStats(overview);setSellers(people.sellers);setListings(listingRows.listings);setAutoPublished(automatic.events);setRemovedListings(removedRows.listings);
  };
  const load=()=>{
   setLoading(true);setLoadFailed(false);
@@ -95,5 +97,6 @@ export function AdminPanel({account,busy,execute,notify,reportError}:{
   <AdminAutoPublishedListings events={autoPublished}/>
   <AdminReports reports={reports} sellers={sellers} accountId={account.id} actions={actions}/>
   <AdminAllListings listings={listings} actions={actions}/>
+  <AdminRemovedListings listings={removedListings} actions={actions}/>
  </div>;
 }

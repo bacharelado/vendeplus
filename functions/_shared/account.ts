@@ -6,7 +6,7 @@ import {randomBytes,scrypt,timingSafeEqual,createHash} from 'node:crypto';
 import {handlePasswordReset} from './password-reset.ts';
 import {moderateOffer} from './moderation.ts';
 import {autoApprovePendingListings,AUTO_APPROVAL_MAX_PRICE_CENTS} from './auto-approval.ts';
-import {managedPhotoKey,removeListingPhoto,type PhotoEnv} from './photo-cleanup.ts';
+import {listingPhotoAvailable,managedPhotoKey,removeListingPhoto,type PhotoEnv} from './photo-cleanup.ts';
 import {readJson,RequestFailure as Failure} from './http.ts';
 import {consumeRateLimit} from './rate-limit.ts';
 import {emailConfigured,sendVerificationEmail,type EmailEnv} from './email-verification.ts';
@@ -135,13 +135,6 @@ export async function handleAccount(context:Context){
    }
   }
   return verificationPage('Método não permitido','Abra o link recebido no seu e-mail.');
- }
- async function cleanupRemovedPhoto(id:number){
-  try{
-   const row=await db!.prepare("SELECT image_url AS image FROM marketplace_listings WHERE id=? AND status='removed'").bind(id).first();
-   await removeListingPhoto(db!,env,row?.image,new URL(request.url).origin,id);
-   return {};
-  }catch{console.error('VENDEPLUS_PHOTO_CLEANUP_PENDING',{listingId:id});return {warning:'Anúncio removido. A limpeza da foto está pendente.'}}
  }
  try{
   if(!['GET','POST','PATCH'].includes(request.method))return reply({error:'Método não permitido.'},405,{Allow:'GET, POST, PATCH'});
@@ -298,7 +291,6 @@ export async function handleAccount(context:Context){
    const status=data.status==='published'&&(!sellerCanPublish(account)||!!current.videoId||moderateOffer(String(current.title),String(current.description))==='review'||(typeof priceRow?.priceCents==='number'&&priceRow.priceCents>AUTO_APPROVAL_MAX_PRICE_CENTS))?'pending':String(data.status);
    const result=await db.prepare('UPDATE marketplace_listings SET status=? WHERE id=? AND seller_id=? AND status=? AND title=? AND description=?').bind(status,id,account.id,current.status,current.title,current.description).run();if(!result.meta.changes)throw new Failure('O anúncio mudou. Atualize.',409);
    await db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) VALUES (?,?,?)').bind(id,account.id,status).run();
-   if(status==='removed')return reply({ok:true,status,...await cleanupRemovedPhoto(id)});
    return reply({ok:true,status});
   }
   if(path==='/password'&&request.method==='POST'){
@@ -360,12 +352,36 @@ export async function handleAccount(context:Context){
     const items=await db.prepare("SELECT l.id,l.title,l.status,l.created_at AS createdAt,s.display_name AS seller FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status!='removed' ORDER BY l.created_at DESC LIMIT 200").all();
     return reply({listings:items.results});
   }
+  if(path==='/admin/removed-listings'&&request.method==='GET'){
+    if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
+    const items=await db.prepare("SELECT l.id,l.title,l.status,l.created_at AS createdAt,s.display_name AS seller FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='removed' ORDER BY l.created_at DESC LIMIT 200").all();
+    return reply({listings:items.results});
+  }
   if(path==='/admin/auto-published'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     // Conferência pós-automação: só o evento e dados públicos do anúncio.
     // Nada de e-mail ou WhatsApp nesta lista.
     const items=await db.prepare("SELECT e.id AS eventId,e.listing_id AS listingId,e.created_at AS publishedAt,l.title,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.status,s.display_name AS seller,d.neighborhood FROM marketplace_listing_events e JOIN marketplace_listings l ON l.id=e.listing_id JOIN marketplace_sellers s ON s.id=e.seller_id LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE e.event='auto_published' ORDER BY e.created_at DESC,e.id DESC LIMIT 100").all();
     return reply({events:items.results});
+  }
+  const adminRestore=/^\/admin\/listings\/(\d+)\/restore$/.exec(path);
+  if(adminRestore&&request.method==='POST'){
+    if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
+    const id=Number(adminRestore[1]);
+    const listing=await db.prepare("SELECT l.seller_id AS sellerId,l.title,l.description,l.price_cents AS priceCents,l.video_id AS videoId,l.image_url AS image FROM marketplace_listings l WHERE l.id=? AND l.status='removed'").bind(id).first();
+    if(!listing)throw new Failure('Anúncio removido não encontrado.',404);
+    const photoAvailable=await listingPhotoAvailable(env,listing.image,new URL(request.url).origin);
+    const schema=await emailSchema(db);
+    const seller=await db.prepare("SELECT s.status,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE a.id=?").bind(listing.sellerId).first();
+    const canPublish=!!seller&&sellerCanPublish(seller)&&photoAvailable&&!listing.videoId&&moderateOffer(String(listing.title),String(listing.description))!=='review'&&!(typeof listing.priceCents==='number'&&listing.priceCents>AUTO_APPROVAL_MAX_PRICE_CENTS);
+    const status=canPublish?'published':'pending';
+    const [updated]=await db.batch([
+      db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='removed'").bind(status,id),
+      db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,seller_id,'admin_restored' FROM marketplace_listings WHERE id=? AND changes()=1").bind(id,id)
+    ]);
+    if(Number((updated as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('O anúncio mudou. Atualize o painel.',409);
+    const warning=!photoAvailable?'Foto perdida, peça reenvio ao vendedor. O anúncio foi restaurado para edição e não foi publicado.':status==='pending'?'Anúncio restaurado para edição e verificação; ainda não foi publicado.':undefined;
+    return reply({ok:true,status,...(warning?{warning}:{})});
   }
   const adminListing=/^\/admin\/listings\/(\d+)$/.exec(path);
   if(adminListing&&request.method==='POST'){
@@ -379,7 +395,7 @@ export async function handleAccount(context:Context){
       db.prepare("UPDATE marketplace_listings SET status='removed' WHERE id=? AND status!='removed'").bind(id),
       db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE changes()=1").bind(id,listing.seller_id,'admin_removed')
     ]);
-    return reply({ok:true,...await cleanupRemovedPhoto(id)});
+    return reply({ok:true});
   }
   if(path==='/admin/stats'&&request.method==='GET'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
@@ -413,8 +429,8 @@ export async function handleAccount(context:Context){
   if(reportReview&&request.method==='POST'){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     if(data.decision==='suspended'||data.decision==='removed')await requireAdminReauth(db,account,data);
-    const removed=await decideReport(db,account.id,Number(reportReview[2]),reportReview[1]==='seller'?'seller':'listing',data.decision);
-    return reply({ok:true,...(removed?await cleanupRemovedPhoto(removed):{})});
+    await decideReport(db,account.id,Number(reportReview[2]),reportReview[1]==='seller'?'seller':'listing',data.decision);
+    return reply({ok:true});
   }
   const verifySeller=/^\/admin\/sellers\/([a-f0-9-]{36})\/contact$/.exec(path);
   if(verifySeller&&request.method==='POST'){

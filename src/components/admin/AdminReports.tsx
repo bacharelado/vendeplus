@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {accountApi} from '../../lib/account-api';
+import {confirmAdminListingRemoval} from '../../lib/admin-listing-removal';
 import type {AdminActions,AdminReport,AdminSeller} from './types';
 
 // Denúncias: arquivar é a decisão segura (primário verde); suspender ou
@@ -14,7 +15,8 @@ export function AdminReports({reports,sellers,accountId,actions}:{
  const {busy,execute,refresh,notify,password,clearPassword,askPassword}=actions;
 
  const review=(report:AdminReport,decision:'dismissed'|'removed'|'suspended')=>{
-  if(decision!=='dismissed'&&!window.confirm(decision==='removed'?'Retirar este anúncio do catálogo?':'Suspender este vendedor e retirar suas ofertas da vitrine?'))return;
+  if(decision==='removed'&&!confirmAdminListingRemoval({title:report.title,seller:sellers.find(person=>person.id===report.sellerId)?.name||'vendedor não identificado'}))return;
+  if(decision==='suspended'&&!window.confirm('Suspender este vendedor e retirar suas ofertas da vitrine?'))return;
   if(decision!=='dismissed'&&!password){askPassword('suspender ou remover');return}
   execute(async()=>{
    const result=await accountApi('admin/reports/'+(report.kind||'listing')+'/'+report.id,'POST',decision==='dismissed'?{decision}:{decision,password});
