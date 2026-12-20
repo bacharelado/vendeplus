@@ -1,5 +1,5 @@
 export const catalogQuery=`
-SELECT l.id,l.title,l.description,l.price_cents AS priceCents,l.category,l.condition,
+SELECT l.id,l.title,l.description,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,
        l.image_url AS image,l.video_id AS videoId,l.fulfillment,l.created_at AS createdAt,
        s.display_name AS seller,s.id AS sellerId,d.neighborhood,1 AS canContact,
        (p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,

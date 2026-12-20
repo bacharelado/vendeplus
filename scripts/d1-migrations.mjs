@@ -16,7 +16,9 @@ function statements(migration){
  const raw=migration.sql.split(';').map(s=>s.trim()).filter(Boolean);
  const parsed=raw.map(sql=>{
   if(/^PRAGMA foreign_keys=(ON|OFF)$/i.test(sql))return {kind:'pragma',sql};
-  let m=/^CREATE TABLE (marketplace_\w+)__new \((.+)\)$/is.exec(sql);
+  let m=/^DROP TABLE IF EXISTS (marketplace_\w+__new)$/i.exec(sql);
+  if(m)return {kind:'cleanup',name:m[1],sql};
+  m=/^CREATE TABLE (marketplace_\w+)__new \((.+)\)$/is.exec(sql);
   if(m)return {kind:'rebuild-new',name:m[1],sql};
   m=/^INSERT INTO (marketplace_\w+)__new \(([^)]+)\) SELECT (.+) FROM \1$/is.exec(sql);
   if(m)return {kind:'rebuild-copy',name:m[1],columns:m[2].split(',').map(c=>c.trim()),sql};
@@ -85,11 +87,14 @@ function pending(steps,schema,rebuilt=new Map()){
  };
  return steps.filter(step=>{
   if(step.kind==='pragma')return false;
+  if(step.kind==='cleanup')return schema.has(step.name);
   if(step.kind.startsWith('rebuild'))return needsRebuild(step.name);
   const existing=schema.get(step.name);
   if(!existing)return true;
   let compatible;
   if(step.kind==='index'){
+   const indexedTable=/\bON (marketplace_\w+)\b/i.exec(step.sql)?.[1];
+   if(indexedTable&&needsRebuild(indexedTable))return true;
    compatible=existing.type==='index'&&normalize(existing.sql)===normalize(step.sql.replace(' IF NOT EXISTS',''));
   }else{
    const current=definitions(existing.sql);

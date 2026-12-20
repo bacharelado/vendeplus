@@ -25,6 +25,7 @@ async function seller(page,{signedIn=true,status='published'}={}){
 async function fillListing(page,title='Produto para teste'){
  await page.goto('/#publicar');
  await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill(title);
+ await page.locator('select[name=category]').selectOption('Casa');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('50,00');
  await page.locator('textarea[name=description]').fill('Descrição completa usada apenas no teste automatizado.');
@@ -89,7 +90,7 @@ test('descoberta marketplace oferece categorias compactas e apenas anúncios rea
   await catalog(page,items);await page.goto('/');
   await expect(page.getByRole('heading',{name:/Sua próxima compra começa/})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Explore por categoria'})).toBeVisible();
-  await expect(page.locator('.market-chip')).toHaveCount(7);
+  await expect(page.locator('.market-chip')).toHaveCount(10);
   await expect(page.locator('.listing-card')).toHaveCount(2);
   await expect(page.locator('.buyer-hero, .filters, .category-section')).toHaveCount(0);
   const service=page.locator('.market-chip').filter({hasText:'Serviços'});
@@ -283,6 +284,7 @@ test('depois de publicar é possível iniciar outro anúncio com formulário lim
  await page.getByRole('button',{name:'Publicar outro anúncio',exact:true}).click();
  await expect(page.getByLabel('Nome do produto ou serviço *',{exact:true})).toHaveValue('');
  await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill('Segundo produto de teste');
+ await page.locator('select[name=category]').selectOption('Casa');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('35,00');
  await page.locator('textarea[name=description]').fill('Descrição do segundo produto para publicar.');
@@ -378,6 +380,7 @@ test('conta entra, publica anúncio e encerra sessão',async({page})=>{
  await expect(page).toHaveURL(/#publicar$/);
  await expect(page.getByRole('heading',{name:'Publicar anúncio.'})).toBeVisible();
  await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill('Item de teste automatizado');
+ await page.locator('select[name=category]').selectOption('Casa');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');await page.locator('input[name=price]').fill('25,90');
  await page.locator('textarea[name=description]').fill('Descrição para testar o envio online.');
  await page.getByRole('button',{name:'Publicar anúncio',exact:true}).click();

@@ -26,7 +26,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  const [account,setAccount]=useState<Account|null>(null),[loading,setLoading]=useState(true),[register,setRegister]=useState(location.hash===ROUTES.register);
  const [offers,setOffers]=useState<Offer[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
- const [category,setCategory]=useState<string>(draft?.category||'Alimentação'),[requestId,setRequestId]=useState(createDraftId),[showForm,setShowForm]=useState(view==='publicar'||!!draft||startNew),[editing,setEditing]=useState<Offer|null>(null);
+ const [category,setCategory]=useState<string>(draft&&categories.some(item=>item.name===draft.category)?draft.category:''),[requestId,setRequestId]=useState(createDraftId),[showForm,setShowForm]=useState(view==='publicar'||!!draft||startNew),[editing,setEditing]=useState<Offer|null>(null);
  const [profileName,setProfileName]=useState(''),[bio,setBio]=useState(''),[profileSlug,setProfileSlug]=useState(''),[sellerType,setSellerType]=useState<'person'|'business'>('person'),[businessName,setBusinessName]=useState(''),[fullName,setFullName]=useState(''),[profileNeighborhood,setProfileNeighborhood]=useState(''),[referencePoint,setReferencePoint]=useState(''),[avatarUrl,setAvatarUrl]=useState(''),[socialUrl,setSocialUrl]=useState(''),[declaration,setDeclaration]=useState(false),[profileComplete,setProfileComplete]=useState(false),[profileFeedback,setProfileFeedback]=useState<{kind:'success'|'error';message:string}|null>(null);
  const [contact,setContact]=useState({whatsapp:'',profileContact:false,contactVerified:false,contactCode:''});
  const [lastPublished,setLastPublished]=useState<number|null>(null);
@@ -101,7 +101,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
  };
  const startAnother=()=>{
   if(editId||draftId){location.hash=ROUTES.publish;return}
-  setRequestId(createDraftId());setCategory('Alimentação');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setPendingNotice(false);setNotice('');setError('');setShowForm(true);
+  setRequestId(createDraftId());setCategory('');setSelectedPhoto(null);setPhotoRetry(null);setLastPublished(null);setPendingNotice(false);setNotice('');setError('');setShowForm(true);
  };
  const edit=(offer:Offer)=>{location.hash=publishEditHref(offer.id)};
  const update=(offer:Offer,status:string)=>void execute(async()=>{const result=await accountApi('listings/'+offer.id,'PATCH',{status});setPendingNotice(result.status==='pending');await refresh();setNotice(result.warning||(result.status==='pending'?'O anúncio ficou em verificação antes de voltar à vitrine. Confirme o e-mail, complete seu perfil e confira foto, preço e descrição: dentro das regras ele volta sozinho; fora delas, passa pela análise da equipe.':status==='removed'?'Anúncio removido.':'Anúncio atualizado.'))});
@@ -162,7 +162,7 @@ export function SellerArea({draft:providedDraft,admin=false,initialPhoto=null,st
       <Field label="Bairro *"><input name="neighborhood" type="text" required minLength={1} maxLength={80} placeholder="Ex.: Centro" defaultValue={editing?.neighborhood||account.neighborhood}/></Field>
      </div>
      <div className="form-row">
-      <Field label="Categoria"><select name="category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c.name}>{c.name}</option>)}</select></Field>
+      <Field label="Categoria"><select name="category" required value={category} onChange={e=>setCategory(e.target.value)}><option value="" disabled>Selecione uma categoria</option>{categories.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></Field>
       <Field label="Condição *"><select name="condition" aria-label="Condição" required defaultValue={editing?.condition||draft?.condition||''}><option value="" disabled>Selecione o estado</option><option>Novo</option><option>Usado</option><option>Não aplicável</option></select></Field>
      </div>
      <Field label="Vídeo do produto (opcional)" hint="Cole um link público ou não listado do YouTube ou YouTube Shorts. Não é necessário pagar por armazenamento. Anúncios com vídeo novo passam por revisão."><input name="videoUrl" type="url" maxLength={300} placeholder="https://www.youtube.com/shorts/..." inputMode="url" defaultValue={editing?.videoId?videoWatchUrl(editing.videoId)||'':''}/></Field>

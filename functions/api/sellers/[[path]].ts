@@ -34,7 +34,7 @@ export async function onRequest({request,env}:{request:Request;env:{MARKETPLACE_
      VALUES (?,?,?,?) ON CONFLICT(seller_id,reporter_hash) DO NOTHING`).bind(seller.id,reporter,input.reason,input.details).run();
    return result.meta.changes?json({ok:true},201):json({error:'Esta denúncia já foi recebida hoje.'},409);
   }
-  const listings=await db.prepare(`SELECT l.id,l.title,l.price_cents AS priceCents,l.category,l.condition,l.image_url AS image,l.video_id AS videoId,l.description,l.fulfillment,l.created_at AS createdAt,
+  const listings=await db.prepare(`SELECT l.id,l.title,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,l.image_url AS image,l.video_id AS videoId,l.description,l.fulfillment,l.created_at AS createdAt,
     s.display_name AS seller,s.id AS sellerId,d.neighborhood,1 AS canContact,
     (p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS whatsappVerified,'PUBLICADO' AS status
     FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id

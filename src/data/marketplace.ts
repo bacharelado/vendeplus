@@ -4,7 +4,10 @@ export const categories = [
   {name:'Eletrônicos',emoji:'📱'},
   {name:'Casa',emoji:'🛋️'},
   {name:'Beleza',emoji:'✂️'},
-  {name:'Serviços',emoji:'🛠️'}
+  {name:'Serviços',emoji:'🛠️'},
+  {name:'Veículos',emoji:'🚗'},
+  {name:'Esporte e lazer',emoji:'⚽'},
+  {name:'Outros',emoji:'📦'}
 ] as const;
 
 export type Category = typeof categories[number]['name'];

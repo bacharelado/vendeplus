@@ -1,5 +1,5 @@
 const key='vendeplus:drafts:v1';
-const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'];
+const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços','Veículos','Esporte e lazer','Outros'];
 const conditions=['Novo','Usado','Não aplicável'];
 export function validDraft(value){
   return value && typeof value==='object' && typeof value.id==='string' && value.id.length<=100
