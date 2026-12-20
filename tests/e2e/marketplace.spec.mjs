@@ -25,6 +25,7 @@ async function seller(page,{signedIn=true,status='published'}={}){
 async function fillListing(page,title='Produto para teste'){
  await page.goto('/#publicar');
  await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill(title);
+ await page.getByLabel('Categoria',{exact:true}).selectOption('Casa');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('50,00');
  await page.locator('textarea[name=description]').fill('Descrição completa usada apenas no teste automatizado.');
@@ -89,7 +90,7 @@ test('descoberta marketplace oferece categorias compactas e apenas anúncios rea
   await catalog(page,items);await page.goto('/');
   await expect(page.getByRole('heading',{name:/Sua próxima compra começa/})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Explore por categoria'})).toBeVisible();
-  await expect(page.locator('.market-chip')).toHaveCount(7);
+  await expect(page.locator('.market-chip')).toHaveCount(10);
   await expect(page.locator('.listing-card')).toHaveCount(2);
   await expect(page.locator('.buyer-hero, .filters, .category-section')).toHaveCount(0);
   const service=page.locator('.market-chip').filter({hasText:'Serviços'});
