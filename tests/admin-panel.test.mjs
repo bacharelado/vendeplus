@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {confirmAdminListingRemoval} from '../src/lib/admin-listing-removal.ts';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 
 test('admin mora em AdminPanel próprio, fora do SellerArea',()=>{
@@ -9,18 +10,31 @@ test('admin mora em AdminPanel próprio, fora do SellerArea',()=>{
  assert.match(seller,/<AdminPanel /);
  assert.doesNotMatch(seller,/Gestão de vendedores|admin\/sellers|admin\/reports|admin\/listings/);
  const panel=read('src/components/admin/AdminPanel.tsx');
- for(const section of ['AdminQueue','AdminPasswordBar','AdminSellers','AdminListings','AdminAutoPublishedListings','AdminReports','AdminAllListings'])
+ for(const section of ['AdminQueue','AdminPasswordBar','AdminSellers','AdminListings','AdminAutoPublishedListings','AdminReports','AdminAllListings','AdminRemovedListings'])
   assert.match(panel,new RegExp(section),section);
  // Fila no topo, senha logo depois, uma tarefa por seção na ordem do trabalho.
- const order=['<AdminQueue','<AdminPasswordBar','<AdminSellers','<AdminListings','<AdminAutoPublishedListings','<AdminReports','<AdminAllListings']
+ const order=['<AdminQueue','<AdminPasswordBar','<AdminSellers','<AdminListings','<AdminAutoPublishedListings','<AdminReports','<AdminAllListings','<AdminRemovedListings']
   .map(token=>panel.indexOf(token));
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
  assert.ok(order.every(index=>index>=0));
 });
 
+test('admin confirma remoção com título, vendedor e efeito; cancelar não chama a remoção',()=>{
+ const messages=[];
+ assert.equal(confirmAdminListingRemoval({title:'Mesa de teste',seller:'Ana Silva'},message=>{messages.push(message);return false}),false);
+ assert.match(messages[0],/Mesa de teste/);assert.match(messages[0],/Ana Silva/);
+ assert.match(messages[0],/sai da vitrine na hora; a foto fica guardada e dá pra restaurar/);
+ const source=read('src/components/admin/AdminListings.tsx');
+ assert.ok(source.indexOf('if(!confirmAdminListingRemoval(offer))return;')<source.indexOf("accountApi('admin/listings/'+offer.id,'POST'"));
+ const reports=read('src/components/admin/AdminReports.tsx');
+ assert.ok(reports.indexOf("if(decision==='removed'&&!confirmAdminListingRemoval")<reports.indexOf("accountApi('admin/reports/"));
+ assert.match(source,/admin\/listings\/'.*\/restore/);
+ assert.match(source,/Restaurar/);
+});
+
 test('mesmas chamadas admin e reauth M4 nas seções',()=>{
  const panel=read('src/components/admin/AdminPanel.tsx');
- for(const path of ["accountApi('moderation')","accountApi('admin/reports')","accountApi('admin/stats')","accountApi('admin/sellers')","accountApi('admin/listings')","accountApi('admin/auto-published')"])
+ for(const path of ["accountApi('moderation')","accountApi('admin/reports')","accountApi('admin/stats')","accountApi('admin/sellers')","accountApi('admin/listings')","accountApi('admin/auto-published')","accountApi('admin/removed-listings')"])
   assert.ok(panel.includes(path),path);
  const sellers=read('src/components/admin/AdminSellers.tsx');
  assert.match(sellers,/admin\/sellers\/'\+seller\.id\+'\/contact/);

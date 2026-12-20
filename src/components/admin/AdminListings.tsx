@@ -1,4 +1,5 @@
 import {accountApi} from '../../lib/account-api';
+import {confirmAdminListingRemoval} from '../../lib/admin-listing-removal';
 import {videoWatchUrl} from '../../lib/video.mjs';
 import {listingStatusLabels,type AdminActions,type AdminListing,type AdminOffer} from './types';
 
@@ -40,9 +41,9 @@ export function AdminListings({offers,actions}:{offers:AdminOffer[];actions:Admi
 export function AdminAllListings({listings,actions}:{listings:AdminListing[];actions:AdminActions}){
  const {busy,execute,refresh,notify,password,clearPassword,askPassword}=actions;
  const remove=(offer:AdminListing)=>{
+  if(!confirmAdminListingRemoval(offer))return;
   if(!password){askPassword('remover o anúncio '+offer.title);return}
-  if(window.confirm('Remover "'+offer.title+'" do catálogo?'))
-   execute(async()=>{await accountApi('admin/listings/'+offer.id,'POST',{status:'removed',password});clearPassword();await refresh();notify('Anúncio "'+offer.title+'" removido.')});
+  execute(async()=>{await accountApi('admin/listings/'+offer.id,'POST',{status:'removed',password});clearPassword();await refresh();notify('Anúncio "'+offer.title+'" removido.')});
  };
  return <section className="admin-section" id="admin-anuncios" aria-labelledby="admin-anuncios-title">
   <details className="panel admin-all-listings">
@@ -52,5 +53,25 @@ export function AdminAllListings({listings,actions}:{listings:AdminListing[];act
     <button className="button danger-outline" disabled={busy} onClick={()=>remove(offer)}>Remover</button>
    </article>)}</div>:<p className="account-notice">Sem anúncios registrados.</p>}
   </details>
+ </section>;
+}
+
+export function AdminRemovedListings({listings,actions}:{listings:AdminListing[];actions:AdminActions}){
+ const {busy,execute,refresh,notify}=actions;
+ const restore=(offer:AdminListing)=>execute(async()=>{
+  const result=await accountApi('admin/listings/'+offer.id+'/restore','POST',{});
+  await refresh();
+  notify(result.warning||(result.status==='published'?'Anúncio restaurado e publicado.':'Anúncio restaurado para edição.'));
+ });
+ return <section className="admin-section" id="admin-anuncios-removidos" aria-labelledby="admin-anuncios-removidos-title">
+  <div className="admin-section-head">
+   <h2 id="admin-anuncios-removidos-title">Anúncios removidos</h2>
+   {listings.length>0&&<span className="admin-count-pill">{listings.length}</span>}
+  </div>
+  <p className="admin-section-purpose">Anúncios fora da vitrine. Restaurar mantém a foto guardada e aplica as regras atuais de publicação.</p>
+  {listings.length?<div className="draft-stack admin-all-listings-list">{listings.map(offer=><article className="admin-listing-row" key={offer.id}>
+   <div><strong>{offer.title}</strong><p>Vendedor: {offer.seller}</p></div>
+   <button className="button primary" disabled={busy} onClick={()=>restore(offer)}>Restaurar</button>
+  </article>)}</div>:<p className="account-notice">Nenhum anúncio removido.</p>}
  </section>;
 }
