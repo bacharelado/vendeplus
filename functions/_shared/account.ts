@@ -17,6 +17,7 @@ export type Database={prepare:(query:string)=>Statement;batch:(statements:Statem
 type Context={request:Request;env:PhotoEnv&EmailEnv&{MARKETPLACE_DB?:Database};waitUntil?:(task:Promise<unknown>)=>void};
 const reservedSlugs=new Set(['admin','api','area','catalogo','entrar','inicio','publicar','suporte','vendeplus','vendedor']);
 const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços','Veículos','Esporte e lazer','Outros'];
+const legacyCategories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'];
 function validNeighborhood(value:unknown){if(typeof value!=='string'||!value.trim()||value.trim().length>80)return '';return value.trim()}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 function listingVideo(data:Row){
@@ -93,7 +94,9 @@ function listingData(data:Row){
  const title=text(data.title,5,90),description=text(data.description,10,2000),fulfillment=text(data.fulfillment,1,180);
  if(typeof data.category!=='string'||!categories.includes(data.category)||typeof data.condition!=='string'||!['Novo','Usado','Não aplicável'].includes(data.condition)||!validNeighborhood(data.neighborhood))throw new Failure('Categoria, condição ou bairro inválido.');
  if(data.priceCents!==null&&(!Number.isSafeInteger(data.priceCents)||Number(data.priceCents)<=0||Number(data.priceCents)>100000000)||data.priceCents===null&&data.category!=='Serviços')throw new Failure('Informe um preço válido.');
- return [title,description,data.priceCents,data.category,data.condition,fulfillment];
+ const category=String(data.category),storedCategory=legacyCategories.includes(category)?category:'Casa';
+ const categoryLabel=legacyCategories.includes(category)?null:category;
+ return [title,description,data.priceCents,storedCategory,data.condition,fulfillment,categoryLabel];
 }
 export async function handleAccount(context:Context){
  const {request,env}=context;
@@ -188,7 +191,7 @@ export async function handleAccount(context:Context){
    // Abrir a própria lista reavalia os pendentes (idade da conta, foto,
    // confirmações): quem passou nas regras já aparece publicado.
    try{await autoApprovePendingListings(db,account.id)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:account.id})}
-   const result=await db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,l.category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all();
+   const result=await db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all();
    return reply({listings:result.results.map(({storedImage,...offer})=>({...offer,image:managedPhotoKey(storedImage,new URL(request.url).origin)?'/api/media/owner-'+offer.id+'?v='+(offer.photoVersion||'original'):storedImage||null}))});
   }
   const ownPhoto=/^\/listings\/([1-9]\d*)\/photo$/.exec(path);
@@ -205,7 +208,7 @@ export async function handleAccount(context:Context){
    const id=Number.parseInt(randomBytes(6).toString('hex'),16);
    const status=!sellerCanPublish(account)||videoId||moderateOffer(String(values[0]),String(values[1]))==='review'||(typeof values[2]==='number'&&values[2]>AUTO_APPROVAL_MAX_PRICE_CENTS)?'pending':'published';
    const results=await db.batch([
-    db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,video_id,status) SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values,videoId,status,account.id),
+    db.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,video_id,status,category_label) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM marketplace_listings WHERE seller_id=? AND status NOT IN ('removed','sold')) < 50").bind(id,account.id,...values.slice(0,6),videoId,status,values[6],account.id),
     db.prepare('INSERT INTO marketplace_listing_details(listing_id,neighborhood,request_id,seller_id) SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)').bind(id,validNeighborhood(data.neighborhood),requestId,account.id,id,account.id),
     db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM marketplace_listings WHERE id=? AND seller_id=?)").bind(id,account.id,status==='published'?'auto_published':'flagged_for_review',id,account.id)
    ]);
@@ -272,7 +275,7 @@ export async function handleAccount(context:Context){
      (['pending','rejected'].includes(String(current.status))||!sellerCanPublish(account)||(videoId!==current.videoId&&!!videoId)||moderateOffer(String(values[0]),String(values[1]))==='review'||(typeof values[2]==='number'&&values[2]>AUTO_APPROVAL_MAX_PRICE_CENTS)?'pending':'published');
     // A concurrent removal/moderation decision must not be undone by a stale edit.
     const results=await db.batch([
-     db.prepare('UPDATE marketplace_listings SET title=?,description=?,price_cents=?,category=?,condition=?,fulfillment=?,video_id=?,status=? WHERE id=? AND seller_id=? AND status=?').bind(...values,videoId,status,id,account.id,current.status),
+     db.prepare('UPDATE marketplace_listings SET title=?,description=?,price_cents=?,category=?,condition=?,fulfillment=?,video_id=?,status=?,category_label=? WHERE id=? AND seller_id=? AND status=?').bind(...values.slice(0,6),videoId,status,values[6],id,account.id,current.status),
      db.prepare('UPDATE marketplace_listing_details SET neighborhood=? WHERE listing_id=? AND seller_id=? AND changes()=1').bind(validNeighborhood(data.neighborhood),id,account.id),
      db.prepare('INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,?,? WHERE changes()=1').bind(id,account.id,'edited')
     ]);
@@ -361,7 +364,7 @@ export async function handleAccount(context:Context){
     if(account.role!=='admin')throw new Failure('Acesso restrito.',403);
     // Conferência pós-automação: só o evento e dados públicos do anúncio.
     // Nada de e-mail ou WhatsApp nesta lista.
-    const items=await db.prepare("SELECT e.id AS eventId,e.listing_id AS listingId,e.created_at AS publishedAt,l.title,l.price_cents AS priceCents,l.category,l.status,s.display_name AS seller,d.neighborhood FROM marketplace_listing_events e JOIN marketplace_listings l ON l.id=e.listing_id JOIN marketplace_sellers s ON s.id=e.seller_id LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE e.event='auto_published' ORDER BY e.created_at DESC,e.id DESC LIMIT 100").all();
+    const items=await db.prepare("SELECT e.id AS eventId,e.listing_id AS listingId,e.created_at AS publishedAt,l.title,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.status,s.display_name AS seller,d.neighborhood FROM marketplace_listing_events e JOIN marketplace_listings l ON l.id=e.listing_id JOIN marketplace_sellers s ON s.id=e.seller_id LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE e.event='auto_published' ORDER BY e.created_at DESC,e.id DESC LIMIT 100").all();
     return reply({events:items.results});
   }
   const adminListing=/^\/admin\/listings\/(\d+)$/.exec(path);
@@ -438,7 +441,7 @@ export async function handleAccount(context:Context){
   }
   if(path.startsWith('/moderation')){
    if(account.role!=='admin')throw new Failure('Acesso restrito à administração.',403);
-   if(path==='/moderation'&&request.method==='GET')return reply({listings:(await db.prepare("SELECT l.id,l.title,l.description,l.video_id AS videoId,l.price_cents AS priceCents,l.category,l.condition,l.fulfillment,s.display_name AS seller,s.whatsapp,s.status AS sellerStatus,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='pending' ORDER BY l.created_at LIMIT 100").all()).results});
+   if(path==='/moderation'&&request.method==='GET')return reply({listings:(await db.prepare("SELECT l.id,l.title,l.description,l.video_id AS videoId,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,l.fulfillment,s.display_name AS seller,s.whatsapp,s.status AS sellerStatus,COALESCE(s.verified_whatsapp=s.whatsapp,0) AS contactVerified FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.status='pending' ORDER BY l.created_at LIMIT 100").all()).results});
    const sellerReview=/^\/moderation\/(\d+)\/seller$/.exec(path);
    if(sellerReview&&request.method==='POST'){
     if(data.confirmContact!==true)throw new Failure('Confirme a revisão do cadastro e a propriedade do WhatsApp.');

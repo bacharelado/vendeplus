@@ -37,6 +37,19 @@ test('envio exige sessão, publica automaticamente, é idempotente e isola vende
  assert.equal((await h.request('listings/'+created.body.id,'PATCH',{status:'removed'},other.cookie)).status,404);assert.equal((await h.request('listings/'+created.body.id,'PATCH',{status:'published'},owner.cookie)).status,409);
  assert.equal((await h.request('moderation')).status,401);assert.equal((await h.request('moderation','GET',undefined,owner.cookie)).status,403);assert.equal((await h.request('moderation/'+created.body.id,'POST',{status:'published'},owner.cookie)).status,403);
 });
+test('novas categorias são preservadas na API e armazenadas sem rebuild das FKs',async()=>{
+ const h=harness(),owner=await h.request('register','POST',registration());
+ const response=await h.request('listings','POST',{...offer(),requestId:crypto.randomUUID(),category:'Veículos'},owner.cookie);
+ assert.equal(response.status,201);
+ const stored=h.sqlite.prepare('SELECT category,category_label FROM marketplace_listings WHERE id=?').get(response.body.id);
+ assert.equal(stored.category,'Casa');assert.equal(stored.category_label,'Veículos');
+ const own=await h.request('listings','GET',undefined,owner.cookie);
+ assert.equal(own.body.listings.find(item=>item.id===response.body.id).category,'Veículos');
+ const updated=await h.request('listings/'+response.body.id,'PATCH',{...offer(),requestId:crypto.randomUUID(),action:'edit',category:'Outros'},owner.cookie);
+ assert.equal(updated.status,200);
+ assert.equal(h.sqlite.prepare('SELECT category_label FROM marketplace_listings WHERE id=?').get(response.body.id).category_label,'Outros');
+ assert.equal(h.sqlite.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+});
 test('somente admin revisa vendedor e anúncio, deixando trilha no banco',async()=>{
  const h=harness(),owner=await h.request('register','POST',registration()),admin=await h.request('register','POST',registration('admin@example.invalid'));
  h.sqlite.prepare("UPDATE marketplace_accounts SET role='admin' WHERE id=?").run(admin.body.account.id);
