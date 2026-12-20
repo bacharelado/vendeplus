@@ -25,7 +25,7 @@ async function seller(page,{signedIn=true,status='published'}={}){
 async function fillListing(page,title='Produto para teste'){
  await page.goto('/#publicar');
  await page.getByLabel('Nome do produto ou serviço *',{exact:true}).fill(title);
- await page.getByLabel('Categoria',{exact:true}).selectOption('Casa');
+ await page.locator('select[name=category]').selectOption('Casa');
  await page.getByLabel('Condição',{exact:true}).selectOption('Usado');
  await page.locator('input[name=price]').fill('50,00');
  await page.locator('textarea[name=description]').fill('Descrição completa usada apenas no teste automatizado.');
