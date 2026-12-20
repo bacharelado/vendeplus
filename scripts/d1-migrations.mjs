@@ -90,6 +90,8 @@ function pending(steps,schema,rebuilt=new Map()){
   if(!existing)return true;
   let compatible;
   if(step.kind==='index'){
+   const indexedTable=/\bON (marketplace_\w+)\b/i.exec(step.sql)?.[1];
+   if(indexedTable&&needsRebuild(indexedTable))return true;
    compatible=existing.type==='index'&&normalize(existing.sql)===normalize(step.sql.replace(' IF NOT EXISTS',''));
   }else{
    const current=definitions(existing.sql);

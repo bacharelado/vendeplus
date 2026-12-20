@@ -72,6 +72,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .listing-location{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.72rem;margin-bottom:7px}
 .listing-location .icon{width:13px;height:13px}
 .listing-body small{display:block;color:var(--muted);font-size:.72rem;overflow-wrap:anywhere}
+.listing-date{font-size:.72rem;color:var(--muted)}
+.badge-explanation{display:block;margin-top:5px;color:var(--muted);font-size:.72rem;line-height:1.45}
 .listing-action{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;margin-top:12px;border-top:1px solid var(--border);font-size:.78rem;font-weight:600;color:var(--brand)}
 .listing-action .icon{width:16px;height:16px}
 .listing-contact{padding:0 18px 18px}

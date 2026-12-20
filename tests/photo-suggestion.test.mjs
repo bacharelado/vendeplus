@@ -10,7 +10,7 @@ test('IA gera somente título descrição categoria; não escolhe preço ou cond
 test('não aceita JSON quebrado, categoria inexistente ou resultado incerto',()=>{
  assert.equal(photoSuggestion('instruções sem JSON'),null);
  assert.equal(photoSuggestion('{"uncertain":true}'),null);
- assert.equal(photoSuggestion('{"title":"Cadeira de madeira","category":"Outros","description":"Uma cadeira visível na foto."}'),null);
+ assert.equal(photoSuggestion('{"title":"Cadeira de madeira","category":"Outros","description":"Uma cadeira visível na foto."}')?.category,'Outros');
 });
 test('IA fica desativada mesmo com serviço configurado',async()=>{
  let called=false;

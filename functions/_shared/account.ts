@@ -16,7 +16,7 @@ type Statement={bind:(...values:unknown[])=>Statement;first:()=>Promise<Row|null
 export type Database={prepare:(query:string)=>Statement;batch:(statements:Statement[])=>Promise<unknown[]>};
 type Context={request:Request;env:PhotoEnv&EmailEnv&{MARKETPLACE_DB?:Database};waitUntil?:(task:Promise<unknown>)=>void};
 const reservedSlugs=new Set(['admin','api','area','catalogo','entrar','inicio','publicar','suporte','vendeplus','vendedor']);
-const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'];
+const categories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços','Veículos','Esporte e lazer','Outros'];
 function validNeighborhood(value:unknown){if(typeof value!=='string'||!value.trim()||value.trim().length>80)return '';return value.trim()}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 function listingVideo(data:Row){

@@ -1,4 +1,4 @@
-const validCategories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços'] as const;
+const validCategories=['Alimentação','Moda','Eletrônicos','Casa','Beleza','Serviços','Veículos','Esporte e lazer','Outros'] as const;
 export type PhotoSuggestion={title:string;description:string;category:typeof validCategories[number];needsReview:true;priceCents:null};
 export function photoSuggestion(result:unknown):PhotoSuggestion|null{
   const text=typeof result==='string'?result:result&&typeof result==='object'&&typeof (result as {response?:unknown}).response==='string'?(result as {response:string}).response:'';
