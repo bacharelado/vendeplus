@@ -1,5 +1,6 @@
 import {accountApi} from '../../lib/account-api';
-import {confirmAdminListingRemoval} from '../../lib/admin-listing-removal';
+import {adminListingRemovalConfirmation} from '../../lib/admin-listing-removal';
+import {useConfirmation} from '../ConfirmationDialog';
 import {videoWatchUrl} from '../../lib/video.mjs';
 import {listingStatusLabels,type AdminActions,type AdminListing,type AdminOffer} from './types';
 
@@ -40,12 +41,13 @@ export function AdminListings({offers,actions}:{offers:AdminOffer[];actions:Admi
 
 export function AdminAllListings({listings,actions}:{listings:AdminListing[];actions:AdminActions}){
  const {busy,execute,refresh,notify,password,clearPassword,askPassword}=actions;
- const remove=(offer:AdminListing)=>{
-  if(!confirmAdminListingRemoval(offer))return;
+ const {confirm,dialog}=useConfirmation();
+ const remove=async(offer:AdminListing)=>{
+  if(!await confirm(adminListingRemovalConfirmation(offer)))return;
   if(!password){askPassword('remover o anúncio '+offer.title);return}
   execute(async()=>{await accountApi('admin/listings/'+offer.id,'POST',{status:'removed',password});clearPassword();await refresh();notify('Anúncio "'+offer.title+'" removido.')});
  };
- return <section className="admin-section" id="admin-anuncios" aria-labelledby="admin-anuncios-title">
+ return <><section className="admin-section" id="admin-anuncios" aria-labelledby="admin-anuncios-title">
   <details className="panel admin-all-listings">
    <summary id="admin-anuncios-title">Administração de anúncios{listings.length?' ('+listings.length+')':''} — remover do catálogo</summary>
    {listings.length?<div className="draft-stack admin-all-listings-list">{listings.map(offer=><article className="admin-listing-row" key={offer.id}>
@@ -53,7 +55,7 @@ export function AdminAllListings({listings,actions}:{listings:AdminListing[];act
     <button className="button danger-outline" disabled={busy} onClick={()=>remove(offer)}>Remover</button>
    </article>)}</div>:<p className="account-notice">Sem anúncios registrados.</p>}
   </details>
- </section>;
+ </section>{dialog}</>;
 }
 
 export function AdminRemovedListings({listings,actions}:{listings:AdminListing[];actions:AdminActions}){
