@@ -71,6 +71,21 @@ const accountFields=(schema:boolean)=>'a.id,a.email,a.neighborhood,a.role,s.disp
 // Publicação direta exige vendedor aprovado, perfil completo e e-mail
 // confirmado. WhatsApp confirmado é selo opcional, não porteiro.
 function sellerCanPublish(account:Row){return account.status==='approved'&&Number(account.profileComplete)===1&&Number(account.emailVerified??1)===1}
+async function restoreRemovedListing(db:Database,env:PhotoEnv,origin:string,id:number,listing:Row,event:'admin_restored'|'seller_restored'){
+ const hasPhoto=typeof listing.image==='string'&&listing.image.length>0;
+ const photoAvailable=hasPhoto&&await listingPhotoAvailable(env,listing.image,origin);
+ const schema=await emailSchema(db);
+ const seller=await db.prepare("SELECT s.status,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE a.id=?").bind(listing.sellerId).first();
+ const canPublish=!!seller&&sellerCanPublish(seller)&&photoAvailable&&!listing.videoId&&moderateOffer(String(listing.title),String(listing.description))!=='review'&&!(typeof listing.priceCents==='number'&&listing.priceCents>AUTO_APPROVAL_MAX_PRICE_CENTS);
+ const status=canPublish?'published':'pending';
+ const [updated]=await db.batch([
+  db.prepare("UPDATE marketplace_listings SET status=?,image_url=CASE WHEN ?=1 THEN image_url ELSE NULL END WHERE id=? AND status='removed'").bind(status,photoAvailable?1:0,id),
+  db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,seller_id,? FROM marketplace_listings WHERE id=? AND changes()=1").bind(id,event,id)
+ ]);
+ if(Number((updated as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('O anúncio mudou. Atualize a lista.',409);
+ const warning=!photoAvailable?'Foto perdida, peça reenvio ao vendedor. O anúncio voltou para edição e precisa de uma nova foto antes de ser publicado.':status==='pending'?'Anúncio restaurado para edição e verificação; ainda não foi publicado.':undefined;
+ return {status,...(warning?{warning}:{})};
+}
 export async function session(db:Database,request:Request){
  const token=tokenFrom(request);if(!token)return null;
  const schema=await emailSchema(db);
@@ -184,8 +199,18 @@ export async function handleAccount(context:Context){
    // Abrir a própria lista reavalia os pendentes (idade da conta, foto,
    // confirmações): quem passou nas regras já aparece publicado.
    try{await autoApprovePendingListings(db,account.id)}catch{console.error('VENDEPLUS_AUTO_APPROVAL_PENDING',{accountId:account.id})}
-   const result=await db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all();
-   return reply({listings:result.results.map(({storedImage,...offer})=>({...offer,image:managedPhotoKey(storedImage,new URL(request.url).origin)?'/api/media/owner-'+offer.id+'?v='+(offer.photoVersion||'original'):storedImage||null}))});
+   const [result,removed]=await Promise.all([
+    db.prepare('SELECT l.id,l.title,l.description,l.price_cents AS priceCents,COALESCE(l.category_label,l.category) AS category,l.condition,l.fulfillment,l.status,l.video_id AS videoId,l.image_url AS storedImage,l.photo_request_id AS photoVersion,d.neighborhood FROM marketplace_listings l LEFT JOIN marketplace_listing_details d ON d.listing_id=l.id WHERE l.seller_id=? AND l.status!=\'removed\' ORDER BY l.created_at DESC,l.id DESC LIMIT 200').bind(account.id).all(),
+    db.prepare("SELECT id,title,description,price_cents AS priceCents,category,condition,fulfillment,status,video_id AS videoId FROM marketplace_listings WHERE seller_id=? AND status='removed' ORDER BY created_at DESC,id DESC LIMIT 200").bind(account.id).all()
+   ]);
+   return reply({listings:result.results.map(({storedImage,...offer})=>({...offer,image:managedPhotoKey(storedImage,new URL(request.url).origin)?'/api/media/owner-'+offer.id+'?v='+(offer.photoVersion||'original'):storedImage||null})),removedListings:removed.results});
+  }
+  const ownRestore=/^\/listings\/([1-9]\d*)\/restore$/.exec(path);
+  if(ownRestore&&request.method==='POST'){
+   const id=Number(ownRestore[1]);if(!Number.isSafeInteger(id))throw new Failure('Anúncio inválido.');
+   const listing=await db.prepare("SELECT seller_id AS sellerId,title,description,price_cents AS priceCents,video_id AS videoId,image_url AS image FROM marketplace_listings WHERE id=? AND seller_id=? AND status='removed'").bind(id,account.id).first();
+   if(!listing)throw new Failure('Anúncio removido não encontrado.',404);
+   return reply({ok:true,...await restoreRemovedListing(db,env,new URL(request.url).origin,id,listing,'seller_restored')});
   }
   const ownPhoto=/^\/listings\/([1-9]\d*)\/photo$/.exec(path);
   if(ownPhoto&&request.method==='GET'){
@@ -370,18 +395,7 @@ export async function handleAccount(context:Context){
     const id=Number(adminRestore[1]);
     const listing=await db.prepare("SELECT l.seller_id AS sellerId,l.title,l.description,l.price_cents AS priceCents,l.video_id AS videoId,l.image_url AS image FROM marketplace_listings l WHERE l.id=? AND l.status='removed'").bind(id).first();
     if(!listing)throw new Failure('Anúncio removido não encontrado.',404);
-    const photoAvailable=await listingPhotoAvailable(env,listing.image,new URL(request.url).origin);
-    const schema=await emailSchema(db);
-    const seller=await db.prepare("SELECT s.status,(p.avatar_url LIKE 'https://%' AND length(trim(COALESCE(p.full_name,'')))>=5 AND instr(trim(p.full_name),' ')>0 AND length(trim(a.neighborhood))>0 AND length(trim(COALESCE(p.reference_point,'')))>=3 AND p.social_url LIKE 'https://%' AND p.declaration_accepted_at IS NOT NULL) AS profileComplete,"+(schema?"COALESCE(a.email_verified_at IS NOT NULL,0)":"1")+" AS emailVerified FROM marketplace_accounts a JOIN marketplace_sellers s ON s.id=a.id LEFT JOIN marketplace_seller_profiles p ON p.seller_id=s.id WHERE a.id=?").bind(listing.sellerId).first();
-    const canPublish=!!seller&&sellerCanPublish(seller)&&photoAvailable&&!listing.videoId&&moderateOffer(String(listing.title),String(listing.description))!=='review'&&!(typeof listing.priceCents==='number'&&listing.priceCents>AUTO_APPROVAL_MAX_PRICE_CENTS);
-    const status=canPublish?'published':'pending';
-    const [updated]=await db.batch([
-      db.prepare("UPDATE marketplace_listings SET status=? WHERE id=? AND status='removed'").bind(status,id),
-      db.prepare("INSERT INTO marketplace_listing_events(listing_id,seller_id,event) SELECT ?,seller_id,'admin_restored' FROM marketplace_listings WHERE id=? AND changes()=1").bind(id,id)
-    ]);
-    if(Number((updated as {meta?:{changes?:number}})?.meta?.changes)!==1)throw new Failure('O anúncio mudou. Atualize o painel.',409);
-    const warning=!photoAvailable?'Foto perdida, peça reenvio ao vendedor. O anúncio foi restaurado para edição e não foi publicado.':status==='pending'?'Anúncio restaurado para edição e verificação; ainda não foi publicado.':undefined;
-    return reply({ok:true,status,...(warning?{warning}:{})});
+    return reply({ok:true,...await restoreRemovedListing(db,env,new URL(request.url).origin,id,listing,'admin_restored')});
   }
   const adminListing=/^\/admin\/listings\/(\d+)$/.exec(path);
   if(adminListing&&request.method==='POST'){

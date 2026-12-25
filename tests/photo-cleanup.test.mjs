@@ -83,3 +83,43 @@ test('remoção guarda a foto e restauração publica anúncio e foto; foto anti
   assert.equal(deleted,0,'foto ainda referenciada como avatar nunca é apagada');
  }finally{globalThis.fetch=originalFetch;sqlite.close()}
 });
+
+test('owner restores own listing, another seller gets 404, and blockers stay safe',async t=>{
+ const {db,sqlite}=database();t.after(()=>sqlite.close());
+ const listingImage=origin+'/api/media/123e4567-e89b-12d3-a456-426614174000.png';
+ const objects=new Map([['123e4567-e89b-12d3-a456-426614174000.png',new Uint8Array([137,80,78,71])]]);
+ const env={LISTING_IMAGES:{async get(key){return objects.has(key)?{body:objects.get(key)}:null}}};
+ const owner=await accountRequest(db,env,'register','POST',registration('restore-owner@example.invalid'));
+ const other=await accountRequest(db,env,'register','POST',registration('restore-other@example.invalid'));
+ const ownerCookie=owner.response.headers.get('Set-Cookie').split(';')[0],otherCookie=other.response.headers.get('Set-Cookie').split(';')[0];
+ sqlite.prepare("UPDATE marketplace_sellers SET status='approved',verified_whatsapp=whatsapp WHERE id=?").run(owner.body.account.id);
+ sqlite.prepare('UPDATE marketplace_accounts SET email_verified_at=unixepoch() WHERE id=?').run(owner.body.account.id);
+ sqlite.prepare("INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,full_name,reference_point,social_url,declaration_accepted_at) VALUES(?,'https://example.invalid/avatar.png','Teste Vendedora Silva','Perto da praça','https://instagram.com/teste',unixepoch())").run(owner.body.account.id);
+ sqlite.prepare("INSERT INTO marketplace_listings(id,seller_id,title,description,price_cents,category,condition,fulfillment,status,image_url) VALUES(7,?,'Mesa de teste','Mesa conservada para testar restauracao pelo vendedor.',12000,'Casa','Usado','Retirada combinada','removed',?)").run(owner.body.account.id,listingImage);
+
+ const denied=await accountRequest(db,env,'listings/7/restore','POST',{},otherCookie);
+ assert.equal(denied.response.status,404,'another seller cannot restore the listing');
+ const ownerList=await accountRequest(db,env,'listings','GET',undefined,ownerCookie);
+ assert.equal(ownerList.body.removedListings[0].title,'Mesa de teste','seller receives their own removed listings');
+ const restored=await accountRequest(db,env,'listings/7/restore','POST',{},ownerCookie);
+ assert.equal(restored.response.status,200);assert.equal(restored.body.status,'published');
+ assert.equal(sqlite.prepare(catalogQuery).all().length,1);
+ assert.equal(sqlite.prepare("SELECT event FROM marketplace_listing_events WHERE listing_id=7 ORDER BY id DESC LIMIT 1").get().event,'seller_restored');
+
+ await accountRequest(db,env,'listings/7','PATCH',{status:'removed'},ownerCookie);
+ sqlite.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=NULL WHERE seller_id=?').run(owner.body.account.id);
+ const incomplete=await accountRequest(db,env,'listings/7/restore','POST',{},ownerCookie);
+ assert.equal(incomplete.body.status,'pending','incomplete profile does not publish on restore');
+ assert.match(incomplete.body.warning,/ainda não foi publicado/);
+ assert.equal(sqlite.prepare(catalogQuery).all().length,0);
+
+ await accountRequest(db,env,'listings/7','PATCH',{status:'removed'},ownerCookie);
+ sqlite.prepare('UPDATE marketplace_seller_profiles SET declaration_accepted_at=unixepoch() WHERE seller_id=?').run(owner.body.account.id);
+ objects.clear();
+ const missing=await accountRequest(db,env,'listings/7/restore','POST',{},ownerCookie);
+ assert.equal(missing.body.status,'pending','missing photo does not publish on restore');
+ assert.match(missing.body.warning,/nova foto/);
+ assert.equal(sqlite.prepare('SELECT image_url FROM marketplace_listings WHERE id=7').get().image_url,null,'clears broken reference to prevent later auto-publish');
+ await accountRequest(db,env,'listings','GET',undefined,ownerCookie);
+ assert.equal(sqlite.prepare('SELECT status FROM marketplace_listings WHERE id=7').get().status,'pending');
+});
