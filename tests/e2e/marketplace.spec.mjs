@@ -176,11 +176,23 @@ test('rascunho anterior abre o formulário único com seus dados',async({page})=
 
 test('exclusão de rascunho exige confirmação e persiste após recarregar',async({page})=>{
  await catalog(page);await seller(page);await seedDraft(page);await page.goto('/#area');
- page.once('dialog',dialog=>dialog.dismiss());
  await page.locator('.draft-card').getByRole('button',{name:'Excluir',exact:true}).click();
+ const confirmation=page.getByRole('alertdialog');
+ await expect(confirmation).toBeVisible();
+ await expect(confirmation.getByRole('heading')).toHaveText('Excluir rascunho?');
+ await expect(confirmation).toContainText('Excluir o rascunho “'+oldDraft.title+'” deste navegador?');
+ await expect(confirmation.getByRole('button',{name:'Cancelar'})).toBeFocused();
+ await confirmation.getByRole('button',{name:'Cancelar'}).click();
  await expect(page.locator('.draft-card')).toHaveCount(1);
- page.once('dialog',dialog=>dialog.accept());
+
  await page.locator('.draft-card').getByRole('button',{name:'Excluir',exact:true}).click();
+ await expect(confirmation).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(confirmation).toHaveCount(0);
+ await expect(page.locator('.draft-card')).toHaveCount(1);
+
+ await page.locator('.draft-card').getByRole('button',{name:'Excluir',exact:true}).click();
+ await confirmation.getByRole('button',{name:'Excluir',exact:true}).click();
  await expect(page.locator('.draft-card')).toHaveCount(0);
  await page.reload();await expect(page.locator('.draft-card')).toHaveCount(0);
 });

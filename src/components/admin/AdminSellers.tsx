@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {accountApi} from '../../lib/account-api';
 import {sellerAdminState,sortSellersForAdmin,sellerWhatsappLink} from '../../lib/admin-queue.mjs';
+import {useConfirmation} from '../ConfirmationDialog';
 import type {AdminActions,AdminSeller} from './types';
 
 const FILTERS=[
@@ -23,6 +24,7 @@ export function AdminSellers({sellers,accountId,filter,onFilterChange,actions}:{
  actions:AdminActions;
 }){
  const [query,setQuery]=useState('');
+ const {confirm,dialog}=useConfirmation();
  const {busy,execute,refresh,notify,password,clearPassword,askPassword}=actions;
  const pendingCount=sellers.filter(seller=>seller.status==='pending').length;
  const visible=sortSellersForAdmin(sellers).filter(seller=>{
@@ -34,21 +36,24 @@ export function AdminSellers({sellers,accountId,filter,onFilterChange,actions}:{
 
  const approve=(seller:AdminSeller)=>{
   if(!password){askPassword('aprovar '+seller.name);return}
-  if(window.confirm('Aprovar '+seller.name+' para vender no VENDE+?'))
-   execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'approved',password});clearPassword();await refresh();notify(seller.name+' aprovado e pronto para a vitrine.')});
+  void confirm({title:'Aprovar vendedor?',message:'Aprovar '+seller.name+' para vender no VENDE+?',confirmLabel:'Aprovar'}).then(confirmed=>{
+   if(confirmed)execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'approved',password});clearPassword();await refresh();notify(seller.name+' aprovado e pronto para a vitrine.')});
+  });
  };
  const suspend=(seller:AdminSeller)=>{
   if(!password){askPassword('suspender '+seller.name);return}
-  if(window.confirm('Suspender '+seller.name+' e retirar suas ofertas da vitrine?'))
-   execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'suspended',password});clearPassword();await refresh();notify(seller.status==='pending'?seller.name+' suspenso.':'Status de '+seller.name+' atualizado.')});
+  void confirm({title:'Suspender vendedor?',message:'Suspender '+seller.name+' e retirar suas ofertas da vitrine?',confirmLabel:'Suspender',destructive:true}).then(confirmed=>{
+   if(confirmed)execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'suspended',password});clearPassword();await refresh();notify(seller.status==='pending'?seller.name+' suspenso.':'Status de '+seller.name+' atualizado.')});
+  });
  };
  const reactivate=(seller:AdminSeller)=>{
   if(!password){askPassword('reativar '+seller.name);return}
-  if(window.confirm('Reativar '+seller.name+'?'))
-   execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'approved',password});clearPassword();await refresh();notify('Status de '+seller.name+' atualizado.')});
+  void confirm({title:'Reativar vendedor?',message:'Reativar '+seller.name+'?',confirmLabel:'Reativar'}).then(confirmed=>{
+   if(confirmed)execute(async()=>{await accountApi('admin/sellers/'+seller.id,'POST',{status:'approved',password});clearPassword();await refresh();notify('Status de '+seller.name+' atualizado.')});
+  });
  };
 
- return <section className="admin-section" id="admin-vendedores" aria-labelledby="admin-vendedores-title">
+ return <><section className="admin-section" id="admin-vendedores" aria-labelledby="admin-vendedores-title">
   <div className="admin-section-head">
    <h2 id="admin-vendedores-title">Gestão de vendedores</h2>
    {pendingCount>0&&<span className="admin-count-pill">{pendingCount} pendente(s)</span>}
@@ -106,5 +111,5 @@ export function AdminSellers({sellers,accountId,filter,onFilterChange,actions}:{
     </details>}
    </article>;
   })}</div>:<p className="account-notice">{sellers.length?'Nenhum vendedor neste filtro. Troque o filtro ou limpe a busca.':'Nenhum vendedor cadastrado.'}</p>}
- </section>;
+ </section>{dialog}</>;
 }
