@@ -16,7 +16,7 @@ async function setup(){
  const objects=new Map();const deleted=[];
  const bucket={async put(key,bytes){objects.set(key,bytes)},async delete(key){objects.delete(key);deleted.push(key)}};
  const upload=(bytes=valid(),extra={})=>onRequest({request:new Request(origin+'/api/media-upload?listingId=1',{method:'POST',headers:{Origin:origin,'Content-Type':'image/png',Cookie:cookie,...extra},body:bytes}),env:{MARKETPLACE_DB:h.db,LISTING_IMAGES:bucket}});
- return {...h,objects,deleted,bucket,upload,cookie};
+ return {...h,objects,deleted,bucket,upload,cookie,accountId:account.id};
 }
 test('servidor rejeita assinatura PNG sem imagem, CRC inválido e dimensões excessivas',()=>{
  assert.throws(()=>cleanPhoto(new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,0,0,0,0])));
@@ -111,4 +111,23 @@ test('foto de anúncio pausado aparece na área do dono, inclusive na edição, 
  const own=await get(saved.image,h.cookie);assert.equal(own.status,200);assert.match(own.headers.get('cache-control'),/no-store/);
  h.sqlite.exec("INSERT INTO marketplace_sellers(id,display_name) VALUES ('outro','Outro vendedor'); UPDATE marketplace_listings SET seller_id='outro' WHERE id=1");
  assert.equal((await get(saved.image,h.cookie)).status,404);
+});
+
+test('perfil aprovado pode servir avatar e capa sem anúncio publicado; órfã e perfil não aprovado dão 404',async t=>{
+ const h=await setup();t.after(()=>h.sqlite.close());
+ const avatar=origin+'/api/media/123e4567-e89b-12d3-a456-426614174000.png';
+ const cover=origin+'/api/media/123e4567-e89b-12d3-a456-426614174001.png';
+ const orphan=origin+'/api/media/123e4567-e89b-12d3-a456-426614174002.png';
+ h.objects.set('123e4567-e89b-12d3-a456-426614174000.png',valid());
+ h.objects.set('123e4567-e89b-12d3-a456-426614174001.png',valid());
+ h.objects.set('123e4567-e89b-12d3-a456-426614174002.png',valid());
+ h.sqlite.prepare("UPDATE marketplace_sellers SET status='approved' WHERE id=?").run(h.accountId);
+ h.sqlite.prepare("INSERT INTO marketplace_seller_profiles(seller_id,avatar_url,cover_url,full_name,reference_point,social_url,declaration_accepted_at) VALUES(?,?,?,?,?,?,unixepoch())").run(h.accountId,avatar,cover,'Vendedora Foto Teste','Perto da praça','https://instagram.com/teste');
+ const env={MARKETPLACE_DB:h.db,LISTING_IMAGES:{async get(key){return h.objects.has(key)?{body:h.objects.get(key)}:null}}};
+ const get=url=>readMedia({env,request:new Request(url)});
+ assert.equal((await get(avatar)).status,200,'avatar aprovado não depende de anúncio publicado');
+ assert.equal((await get(cover)).status,200,'capa aprovada não depende de anúncio publicado');
+ assert.equal((await get(orphan)).status,404,'foto sem referência pública continua privada');
+ h.sqlite.prepare("UPDATE marketplace_sellers SET status='pending' WHERE id=?").run(h.accountId);
+ assert.equal((await get(avatar)).status,404,'avatar de vendedor não aprovado fica privado');
 });

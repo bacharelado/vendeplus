@@ -21,7 +21,8 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
   if(!owner){
    const fileUrl=new URL('/api/media/'+key,request.url).href;
    const listing=await db.prepare("SELECT l.id FROM marketplace_listings l JOIN marketplace_sellers s ON s.id=l.seller_id WHERE l.image_url=? AND l.status='published' AND s.status='approved'").bind(fileUrl).first();
-   if(!listing)return new Response(null,{status:404});
+   const profile=listing||await db.prepare("SELECT p.seller_id FROM marketplace_seller_profiles p JOIN marketplace_sellers s ON s.id=p.seller_id WHERE (p.avatar_url=? OR p.cover_url=?) AND s.status='approved'").bind(fileUrl,fileUrl).first();
+   if(!profile)return new Response(null,{status:404});
   }
   if(cloudinaryKey(key)?!cloudinaryReady(env):!env.LISTING_IMAGES)return new Response(null,{status:503});
   const headers={'Content-Type':key.endsWith('.png')?'image/png':'image/webp','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'};
